@@ -1105,6 +1105,17 @@ select {
 .ride-name-field .form-group { margin-bottom: 0; }
 .ride-name-field input { min-width: 0; }
 .ride-custom-sliders { flex: 0 0 auto; }
+.ride-footprint-selection {
+  display: grid;
+  gap: .3rem;
+  margin-bottom: .6rem;
+  padding: .5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: .7rem;
+}
+.ride-footprint-options { display: flex; flex-wrap: wrap; gap: .3rem; }
 .ride-custom-sliders .form-group, .ride-scenery-field { margin-bottom: .35rem; }
 .ride-customizer .form-group label { margin-bottom: .15rem; font-size: .7rem; }
 .ride-customizer input[type="range"] { height: 16px; }

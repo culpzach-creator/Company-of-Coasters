@@ -41,7 +41,7 @@ let gameState = {
   hoveredHexKey: null,
   mapViewMode: "national",
   camera: { x: 0, y: 0, zoom: 1.0, isDragging: false, startX: 0, startY: 0, moved: false },
-  buildContext: { plotId: null, category: "flat", selectedModelId: null, manufacturerId: null },
+  buildContext: { plotId: null, category: "flat", selectedModelId: null, manufacturerId: null, secondTileKey: null, thirdTileKey: null },
   renameContext: { type: null, parkId: null, plotId: null, rideId: null },
   lastTurnReport: { page: 1, yearFinished: 1, attendanceRows: [], newsHeadlines: [], awardsGiven: [], tourismClimate: null }
 };
@@ -764,6 +764,12 @@ function getMultiTileRideOrientation(firstTile, secondTile) {
   return dx * dy >= 0 ? "NW-SE" : "NE-SW";
 }
 
+function getRideTileKeys(ride) {
+  if (!ride) return [];
+  return [ride.primaryTileKey, ride.secondaryTileKey, ride.tertiaryTileKey]
+    .filter((key, index, keys) => key && keys.indexOf(key) === index);
+}
+
 // Syncs park.tiles & park.zones into park.plots so AI, News, Awards & Maintenance work seamlessly
 function syncParkPlotsMirror(park) {
   if (!park || !park.tiles) return;
@@ -1189,6 +1195,7 @@ function initMapCanvasEvents() {
   const canvas = document.getElementById("mapCanvas");
   document.addEventListener("keydown", event => {
     if (gameState.mapViewMode !== "campus" || document.querySelector(".modal-backdrop.active")) return;
+    if (event.key === "Tab" && document.getElementById("buildRideModal").classList.contains("active")) return;
     const target = event.target;
     const isTyping = target instanceof HTMLElement &&
       (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -1376,6 +1383,11 @@ function handleCanvasClick(e) {
     const park = p.parks.find(pk => pk.id === gameState.selectedParkId) || p.parks[0];
     const hitTile = findCampusTileAtWorldPoint(park, wx, wy);
     if (!hitTile) return;
+
+    if (getRideFootprintSelection(park)) {
+      selectRideFootprintTile(hitTile.key);
+      return;
+    }
 
     // If Zone Editor Brush is active, toggle tile in selection!
     if (gameState.zoneEditor.active && hitTile.state === "cleared" && !hitTile.isEntrance && !hitTile.isTrainStationTile) {
@@ -3473,7 +3485,12 @@ function drawMapCanvas() {
   ctx.translate(gameState.camera.x, gameState.camera.y);
   ctx.scale(gameState.camera.zoom, gameState.camera.zoom);
   if (gameState.mapViewMode === "national") drawNationalUSMap(ctx);
-  else drawParkCampusMap(ctx);
+  else {
+    drawParkCampusMap(ctx);
+    const player = gameState.players[gameState.inspectedPlayerIdx];
+    const park = player && (player.parks.find(item => item.id === gameState.selectedParkId) || player.parks[0]);
+    if (park) drawRideFootprintSelection(ctx, park);
+  }
   ctx.restore();
 }
 
@@ -3677,12 +3694,12 @@ function updateCampusSpriteLayer(park) {
       spriteLayer.dataset.spriteKey = spriteKey;
       if (ride && source) {
         const sprite = createCampusRideSprite(ride);
-        const secondTile = ride.spaces === 2 ? tileByKey.get(ride.secondaryTileKey) : null;
-        let offsetX = 0;
-        let offsetY = 0;
-        if (secondTile) {
-          offsetX = (secondTile.px - tile.px) / 2;
-          offsetY = (secondTile.py - tile.py) / 2;
+        const rideTiles = getRideTileKeys(ride).map(key => tileByKey.get(key)).filter(Boolean);
+        const centerX = rideTiles.reduce((sum, rideTile) => sum + rideTile.px, 0) / rideTiles.length;
+        const centerY = rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
+        const offsetX = centerX - tile.px;
+        const offsetY = centerY - tile.py;
+        if (rideTiles.length > 1) {
           sprite.style.left = `calc(50% + ${offsetX}px)`;
           sprite.style.top = `calc(50% + ${offsetY}px)`;
         }
@@ -3693,7 +3710,7 @@ function updateCampusSpriteLayer(park) {
         }
         const score = document.createElement("span");
         score.className = "hex-ride-score";
-        if (secondTile) {
+        if (rideTiles.length > 1) {
           score.style.left = `calc(50% + ${offsetX}px)`;
           score.style.top = `calc(50% + ${offsetY + CAMPUS_HEX_R * 0.67}px)`;
         }
@@ -3782,6 +3799,53 @@ function getCampusRideArtwork(modelId, themeId, tier, fallback) {
   return { draw: fallback, themeId: getCampusRideSkinThemeId(themeId) };
 }
 
+function drawImportedRideSprite(ctx, pack, x, y, radius, options = {}) {
+  const time = options.t ?? 0;
+  const pairKind = options.dir === "side" ? "side" :
+    options.dir === "NE-SW" ? "diag-nesw" : "diag-nwse";
+  const kind = options.kind || pairKind;
+  if (pack.sample) {
+    const sample = pack.sample(time, kind);
+    for (const key of ["head", "phase", "speed", "spinBase", "u", "splash", "timeSec", "turntableAngle"]) {
+      if (sample[key] !== undefined) options[key] = sample[key];
+    }
+  } else if (pack.trains) {
+    options.heads = pack.trains(pairKind, time);
+  }
+  if (pack.tiles) {
+    pack.draw(ctx, x, y, radius, options.kind || "up", { ...options, time });
+  } else if (pack.draw) {
+    pack.draw(ctx, x, y, radius, options);
+  } else if (options.dir === "side") {
+    pack.side(ctx, x, y, radius, options);
+  } else {
+    pack.diag(ctx, x, y, radius, options);
+  }
+}
+
+function getRiverCruisePlacement(pack, rideTiles, radius) {
+  const centerX = rideTiles.reduce((sum, tile) => sum + tile.px, 0) / rideTiles.length;
+  const centerY = rideTiles.reduce((sum, tile) => sum + tile.py, 0) / rideTiles.length;
+  const actual = rideTiles.map(tile => [tile.px - centerX, tile.py - centerY]);
+  const permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  let bestKind = "up";
+  let bestScore = Infinity;
+  for (const kind of ["up", "down"]) {
+    const template = pack.tiles(kind, radius);
+    for (const permutation of permutations) {
+      const score = template.reduce((sum, point, index) => {
+        const target = actual[permutation[index]];
+        return sum + (point[0] - target[0]) ** 2 + (point[1] - target[1]) ** 2;
+      }, 0);
+      if (score < bestScore) {
+        bestScore = score;
+        bestKind = kind;
+      }
+    }
+  }
+  return { centerX, centerY, kind: bestKind };
+}
+
 function getCampusFacilityArtwork(role, themeId) {
   const newThemes = ["galactic", "babylon", "egypt", "china", "japan", "jurassic", "greece", "rome"];
   const existing = { restaurant: RESTAURANT_FACILITY_ART, toilets: RESTROOM_FACILITY_ART,
@@ -3854,10 +3918,13 @@ function drawMacroLandBack(ctx, park) {
     const clearTiles = [];
     const clear = [];
     for (const ride of park.rides) {
-      const first = land.tileKeys.indexOf(ride.primaryTileKey);
-      const second = land.tileKeys.indexOf(ride.secondaryTileKey);
-      if (ride.facilityRole === "weenie" && first !== -1) clearTiles.push(first);
-      if (first !== -1 && second !== -1) clear.push([first, second]);
+      const indices = getRideTileKeys(ride)
+        .map(key => land.tileKeys.indexOf(key))
+        .filter(index => index !== -1);
+      if (ride.facilityRole === "weenie" && indices.includes(land.tileKeys.indexOf(ride.primaryTileKey))) {
+        clearTiles.push(land.tileKeys.indexOf(ride.primaryTileKey));
+      }
+      if (indices.length > 1) clear.push(indices);
     }
     const baked = landPack.bake(shape, land.themeLevel, CAMPUS_HEX_R, {
       mirrorX, clear, clearTiles, scale: getCampusBakeScale()
@@ -4353,10 +4420,9 @@ function drawParkCampusMap(ctx) {
 
   updateCampusSpriteLayer(park);
   const rideDepth = ride => {
-    const primary = tileByKey.get(ride.primaryTileKey);
-    if (!primary) return Infinity;
-    const secondary = ride.secondaryTileKey ? tileByKey.get(ride.secondaryTileKey) : null;
-    return secondary ? (primary.py + secondary.py) / 2 : primary.py;
+    const rideTiles = getRideTileKeys(ride).map(key => tileByKey.get(key)).filter(Boolean);
+    if (!rideTiles.length) return Infinity;
+    return rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
   };
   for (const ride of park.rides) {
     const source = getCampusRideSpriteSource(ride);
@@ -4365,7 +4431,7 @@ function drawParkCampusMap(ctx) {
       continue;
     }
     const tile = tileByKey.get(ride.primaryTileKey);
-    const secondary = tileByKey.get(ride.secondaryTileKey);
+    const rideTiles = getRideTileKeys(ride).map(key => tileByKey.get(key)).filter(Boolean);
     const sprite = campusHexNodes.get(ride.primaryTileKey)?.querySelector(".hex-ride-sprite > img, .hex-ride-sprite > video");
     if (!tile || !sprite) continue;
     queueSprite(rideDepth(ride), () => {
@@ -4373,8 +4439,8 @@ function drawParkCampusMap(ctx) {
       const height = sprite instanceof HTMLVideoElement ? sprite.videoHeight : sprite.naturalHeight;
       if (!width || !height || (sprite instanceof HTMLVideoElement && sprite.readyState < 2)) return;
       const scale = Math.min(42 / width, 36 / height);
-      const x = secondary ? (tile.px + secondary.px) / 2 : tile.px;
-      const y = secondary ? (tile.py + secondary.py) / 2 : tile.py;
+      const x = rideTiles.reduce((sum, rideTile) => sum + rideTile.px, 0) / rideTiles.length;
+      const y = rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
       const bob = isCampusRideSpriteStatic(ride) ? 0 : 2 * Math.cos(getCampusAnimationMilliseconds() * Math.PI * 2 / 2400);
       ctx.drawImage(sprite, x - width * scale / 2, y - height * scale / 2 + bob, width * scale, height * scale);
     }, true);
@@ -4447,6 +4513,47 @@ function drawParkCampusMap(ctx) {
       };
       const isDown = !isRideOperational(r);
 
+      if (r.spaces === 3 && r.secondaryTileKey && r.tertiaryTileKey) {
+        const t2 = tileByKey.get(r.secondaryTileKey);
+        const t3 = tileByKey.get(r.tertiaryTileKey);
+        const rideTiles = [t1, t2, t3].filter(Boolean);
+        const pack = IMPORTED_RIDE_SPRITE_PACKS.tracked[r.modelId] ||
+          IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId];
+        if (rideTiles.length === 3 && pack) {
+          ctx.save();
+          if (r.modelId === "river_cruise") {
+            const placement = getRiverCruisePlacement(pack, rideTiles, CAMPUS_HEX_R);
+            ctx.translate(placement.centerX, placement.centerY);
+            drawImportedRideSprite(ctx, pack, 0, 0, CAMPUS_HEX_R, {
+              kind: placement.kind,
+              accent: accentColor,
+              t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
+            });
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
+              0, CAMPUS_HEX_R * 1.55);
+          } else {
+            const orientation = getMultiTileRideOrientation(t1, t2);
+            const kind = orientation === "side" ? "line" :
+              orientation === "NE-SW" ? "diag-m" : "diag";
+            drawImportedRideSprite(ctx, pack, t1.px, t1.py, CAMPUS_HEX_R, {
+              ...skinOptions,
+              kind,
+              t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
+            });
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
+              t1.px, t1.py + CAMPUS_HEX_R * 1.55);
+          }
+          ctx.restore();
+          continue;
+        }
+      }
+
       if (r.spaces === 2 && r.secondaryTileKey) {
         const t2 = tileByKey.get(r.secondaryTileKey);
         if (t2) {
@@ -4474,6 +4581,8 @@ function drawParkCampusMap(ctx) {
               midX, midY + CAMPUS_HEX_R * 0.62);
             continue;
           }
+          const importedPack = IMPORTED_RIDE_SPRITE_PACKS.legendary[r.modelId] ||
+            IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId];
           const coasterPack = r.modelId === "dive" ? {
             side: (c, x, y, radius, options) => DIVE_ART.drawBaked(c, x, y,
               DIVE_ART.bake("side", radius, { accent: options.accent, pixelRatio: getBakeScale() })),
@@ -4481,7 +4590,7 @@ function drawParkCampusMap(ctx) {
               DIVE_ART.bake(options.dir === "NE-SW" ? "diag-nesw" : "diag-nwse",
                 radius, { accent: options.accent, pixelRatio: getBakeScale() }))
           } : CLASSIC_COASTER_PACKS[r.modelId] || SPRITE_SKIN_PACKS.coasters[r.modelId];
-          if (coasterPack || [
+          if (importedPack || coasterPack || [
             "rapids", "log_flume", "legendary_splash_mountain",
             "legendary_space_mountain", "invert"
           ].includes(r.modelId) ||
@@ -4526,6 +4635,12 @@ function drawParkCampusMap(ctx) {
                   dir: orientation
                 });
               }
+            } else if (importedPack) {
+              drawImportedRideSprite(ctx, importedPack, midX, midY, CAMPUS_HEX_R, {
+                ...skinOptions,
+                dir: orientation,
+                t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
+              });
             } else if (r.modelId === "invert") {
               const options = {
                 accent: rideThemeTier >= 3 ? accentColor : "#7c3aed",
@@ -4604,7 +4719,20 @@ function drawParkCampusMap(ctx) {
       } else {
         // 1-Hex Flat Ride or Facility
         ctx.save();
-        if (r.modelId === "boomerang" && r.category === "coaster") {
+        const importedPack = r.category === "coaster"
+          ? IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId]
+          : null;
+        if (importedPack) {
+          drawImportedRideSprite(ctx, importedPack, t1.px, t1.py, CAMPUS_HEX_R, {
+            ...skinOptions,
+            dir: "side",
+            t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
+          });
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
+          ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
+            t1.px, t1.py + CAMPUS_HEX_R * 0.62);
+        } else if (r.modelId === "boomerang" && r.category === "coaster") {
           BOOMERANG_ART.drawBaked(ctx, t1.px, t1.py,
             BOOMERANG_ART.bake(CAMPUS_HEX_R, { accent: accentColor, pixelRatio: getBakeScale() }));
         } else if (r.category === "facility") {
@@ -5723,8 +5851,7 @@ function evaluateThemedLandBreakdown(park, zone, ownerPlayer = null, amenityCove
     rideScenicSum += rideScenic;
     rideTechAndRecSum += rideOther;
 
-    const rideTileKeys = [r.primaryTileKey, r.secondaryTileKey]
-      .filter((key, index, keys) => key && keys.indexOf(key) === index && pointsByTile.has(key));
+    const rideTileKeys = getRideTileKeys(r).filter(key => pointsByTile.has(key));
     if (rideTileKeys.length === 0 && landTiles.length > 0) rideTileKeys.push(landTiles[0].key);
     for (const key of rideTileKeys) {
       const tilePoints = pointsByTile.get(key);
@@ -5868,8 +5995,7 @@ function calculateParkScoreComponents(park, ownerPlayer = null) {
     const rideScenic = calculateRideSceneryPoints(r, ownerPlayer);
     const rideOther = calculateRideTotalScore(r, ownerPlayer) - rideScenic;
     genScenic += rideScenic;
-    const rideTileKeys = [r.primaryTileKey, r.secondaryTileKey]
-      .filter((key, index, keys) => key && keys.indexOf(key) === index && genericPointsByTile.has(key));
+    const rideTileKeys = getRideTileKeys(r).filter(key => genericPointsByTile.has(key));
     if (rideTileKeys.length === 0 && genericTiles.length > 0) rideTileKeys.push(genericTiles[0].key);
     for (const key of rideTileKeys) {
       const tilePoints = genericPointsByTile.get(key);
@@ -6596,11 +6722,7 @@ function cancelZoneEditor() {
 function toggleTileInZoneBrush(park, tile) {
   const keys = gameState.zoneEditor.selectedKeys;
   const ride = tile.rideId ? park.rides.find(r => r.id === tile.rideId) : null;
-  const pairedKeys = [tile.key];
-  if (ride && ride.spaces === 2) {
-    if (ride.primaryTileKey && ride.primaryTileKey !== tile.key) pairedKeys.push(ride.primaryTileKey);
-    if (ride.secondaryTileKey && ride.secondaryTileKey !== tile.key) pairedKeys.push(ride.secondaryTileKey);
-  }
+  const pairedKeys = ride ? getRideTileKeys(ride) : [tile.key];
 
   const isAdding = !keys.has(tile.key);
   if (isAdding) {
@@ -6776,7 +6898,8 @@ function getValidSecondHexOptions(park, primaryTile, modelId) {
   if (!primaryTile || primaryTile.state !== "cleared" || primaryTile.isEntrance || primaryTile.isTrainStationTile || primaryTile.rideId) return [];
   const supportsSideBySide = [
     "rapids", "log_flume", "classic_wood", "invert", "dive",
-    "legendary_splash_mountain", "legendary_space_mountain"
+    "legendary_splash_mountain", "legendary_space_mountain",
+    "river_cruise", "giga", "exa", "legendary_wood"
   ].includes(modelId);
   return park.tiles.filter(t =>
     t.state === "cleared" &&
@@ -6786,6 +6909,27 @@ function getValidSecondHexOptions(park, primaryTile, modelId) {
     (supportsSideBySide
       ? areCampusTilesAdjacent(primaryTile, t)
       : areCampusTilesDiagonalNeighbors(primaryTile, t))
+  );
+}
+
+function getValidThirdHexOptions(park, primaryTile, secondTile, modelId) {
+  if (!secondTile) return [];
+  const shape = COASTER_CATALOG.find(model => model.id === modelId)?.tileShape ||
+    TRACKED_RIDE_CATALOG.find(model => model.id === modelId)?.tileShape;
+  return getValidSecondHexOptions(park, primaryTile, modelId).filter(tile => {
+    if (tile.key === secondTile.key) return false;
+    if (shape === "line") {
+      return tile.q + secondTile.q === primaryTile.q * 2 &&
+        tile.r + secondTile.r === primaryTile.r * 2;
+    }
+    if (shape === "triangle") return areCampusTilesAdjacent(tile, secondTile);
+    return false;
+  });
+}
+
+function getValidTripleSecondHexOptions(park, primaryTile, modelId) {
+  return getValidSecondHexOptions(park, primaryTile, modelId).filter(secondTile =>
+    getValidThirdHexOptions(park, primaryTile, secondTile, modelId).length > 0
   );
 }
 
@@ -6962,8 +7106,9 @@ function openBuildModal(tileKey) {
   gameState.buildContext.selectedModelId = null;
   document.getElementById("buildCustomizerSection").style.display = "none";
   document.getElementById("btnConfirmBuildRide").disabled = true;
-  switchBuildCategory("flat");
   document.getElementById("buildRideModal").classList.add("active");
+  switchBuildCategory("flat");
+  requestAnimationFrame(drawMapCanvas);
 }
 
 function populateInitialSceneryDropdown(cat) {
@@ -6994,6 +7139,9 @@ function switchBuildCategory(cat, manufacturerId = null) {
   gameState.buildContext.category = cat;
   gameState.buildContext.selectedModelId = null;
   gameState.buildContext.manufacturerId = manufacturerId;
+  gameState.buildContext.secondTileKey = null;
+  gameState.buildContext.thirdTileKey = null;
+  requestAnimationFrame(drawMapCanvas);
   ["coaster", "flat", "legendary", "facility"].forEach(c => {
     document.getElementById(`buildTab${c.charAt(0).toUpperCase() + c.slice(1)}`).classList.toggle("active", c === cat);
   });
@@ -7070,10 +7218,12 @@ function switchBuildCategory(cat, manufacturerId = null) {
     const isUnl = gameState.unlockedRides.has(modelCategory === "legendary" ? m.unlockModelId : m.id);
     const modelSecondHexOptions = m.spaces === 1
       ? []
-      : getValidSecondHexOptions(park, primaryTile, m.occupiesModelId || m.id);
+      : m.spaces === 3
+        ? getValidTripleSecondHexOptions(park, primaryTile, m.occupiesModelId || m.id)
+        : getValidSecondHexOptions(park, primaryTile, m.occupiesModelId || m.id);
     const check = (modelCategory === "tracked" || modelCategory === "coaster" || modelCategory === "legendary") &&
       m.spaces !== 1 && modelSecondHexOptions.length === 0
-      ? { allowed: false, reason: "Requires an open eligible neighboring hex" }
+      ? { allowed: false, reason: "Requires an open eligible ride footprint" }
       : canBuildRideModelInPark(park, m, modelCategory);
     const ownedCount = cat === "facility" ? 0 : countParkModelOccurrences(park, m.id);
     const duplicateMultiplier = ECONOMIC_BALANCING_RULES.duplicateScoreMultipliers[
@@ -7227,9 +7377,18 @@ function renderRidePreview(model, cat, manufacturerId = null) {
     dark_ride: "drawDarkRideSide",
     flying_theater: "drawFlyingTheater"
   };
-  let drawRide = CLASSIC_COASTER_PACKS[model.id]?.side || (model.id === "boomerang" ? BOOMERANG_ART.draw
-    : model.id === "dive" ? DIVE_ART.side
-      : model.id === "train" ? TRAIN_STATION_ART.draw : window[drawNames[model.id]]);
+  const importedPack = IMPORTED_RIDE_SPRITE_PACKS.coasters[model.id] ||
+    IMPORTED_RIDE_SPRITE_PACKS.tracked[model.id] ||
+    IMPORTED_RIDE_SPRITE_PACKS.legendary[model.id];
+  let drawRide = importedPack
+    ? (ctx, x, y, radius, options) => drawImportedRideSprite(ctx, importedPack, x, y, radius, {
+      ...options,
+      kind: model.tileShape === "line" ? "line" : "up",
+      dir: "side"
+    })
+    : CLASSIC_COASTER_PACKS[model.id]?.side || (model.id === "boomerang" ? BOOMERANG_ART.draw
+      : model.id === "dive" ? DIVE_ART.side
+        : model.id === "train" ? TRAIN_STATION_ART.draw : window[drawNames[model.id]]);
   if (!drawRide) {
     graphic.innerHTML = `<span>${getRideCatalogIcon(model, cat)}</span>`;
     return;
@@ -7261,10 +7420,118 @@ function renderRidePreview(model, cat, manufacturerId = null) {
   });
 }
 
+function getRideFootprintDescription(model) {
+  if (model.spaces === 1) return "1 hex tile";
+  if (model.spaces === 3) return "3 neighboring hexes";
+  return "2 neighboring hexes";
+}
+
+function getRideFootprintSelection(park) {
+  const context = gameState.buildContext;
+  if (!document.getElementById("buildRideModal").classList.contains("active") ||
+      !["coaster", "tracked", "legendary"].includes(context.category)) return null;
+  const model = getRideModelById(context.selectedModelId, context.category);
+  const primary = park.tiles.find(tile => tile.key === context.plotId);
+  if (!model || model.spaces <= 1 || !primary) return null;
+  const modelId = model.occupiesModelId || model.id;
+  const secondOptions = model.spaces === 3
+    ? getValidTripleSecondHexOptions(park, primary, modelId)
+    : getValidSecondHexOptions(park, primary, modelId);
+  const second = secondOptions.find(tile => tile.key === context.secondTileKey);
+  const thirdOptions = model.spaces === 3 && second
+    ? getValidThirdHexOptions(park, primary, second, modelId) : [];
+  const third = thirdOptions.find(tile => tile.key === context.thirdTileKey);
+  const options = model.spaces === 3 && second ? (third ? [] : thirdOptions) : secondOptions;
+  return { model, primary, second, third, options };
+}
+
+function updateRideFootprintSelection() {
+  const container = document.getElementById("rideFootprintSelection");
+  if (!container) return;
+  const park = gameState.players[gameState.activePlayerIdx].parks
+    .find(item => item.id === gameState.selectedParkId);
+  const selection = park && getRideFootprintSelection(park);
+  if (!selection) return;
+  const { model, primary, second, third, options } = selection;
+  const complete = !!second && (model.spaces !== 3 || !!third);
+  const instruction = complete ? "Footprint selected." : second
+    ? "Choose the highlighted third tile on the map."
+    : "Choose a highlighted neighboring tile on the map.";
+  container.innerHTML = `<strong>Ride footprint</strong>
+    <div aria-live="polite">${instruction} Gold is the starting tile; blue is selected; green is available.</div>
+    <div>Start: (${primary.q}, ${primary.r})${second ? ` &bull; Second: (${second.q}, ${second.r})` : ""}${third ? ` &bull; Third: (${third.q}, ${third.r})` : ""}</div>
+    <div class="ride-footprint-options" aria-label="Available footprint tiles">${options.map(tile =>
+      `<button type="button" class="btn-outline btn-sm" onclick="selectRideFootprintTile('${escapeHtml(tile.key)}')">Tile (${tile.q}, ${tile.r})</button>`
+    ).join("")}${second ? `<button type="button" class="btn-outline btn-sm" onclick="resetRideFootprintSelection()">Change placement</button>` : ""}</div>`;
+}
+
+function selectRideFootprintTile(tileKey) {
+  const park = gameState.players[gameState.activePlayerIdx].parks
+    .find(item => item.id === gameState.selectedParkId);
+  const selection = park && getRideFootprintSelection(park);
+  if (!selection || !selection.options.some(tile => tile.key === tileKey)) return;
+  const restoreFocus = document.activeElement?.closest("#rideFootprintSelection");
+  if (selection.model.spaces === 3 && selection.second) {
+    gameState.buildContext.thirdTileKey = tileKey;
+  } else {
+    gameState.buildContext.secondTileKey = tileKey;
+    gameState.buildContext.thirdTileKey = null;
+  }
+  updateRideFootprintSelection();
+  if (restoreFocus) document.querySelector("#rideFootprintSelection button")?.focus();
+  updateCustomizerPreview();
+  requestAnimationFrame(drawMapCanvas);
+}
+
+function resetRideFootprintSelection() {
+  const restoreFocus = document.activeElement?.closest("#rideFootprintSelection");
+  gameState.buildContext.secondTileKey = null;
+  gameState.buildContext.thirdTileKey = null;
+  updateRideFootprintSelection();
+  if (restoreFocus) document.querySelector("#rideFootprintSelection button")?.focus();
+  updateCustomizerPreview();
+  requestAnimationFrame(drawMapCanvas);
+}
+
+function drawRideFootprintSelection(ctx, park) {
+  const selection = getRideFootprintSelection(park);
+  if (!selection) return;
+  const tiles = [
+    ...selection.options.map(tile => ({ tile, color: "#22c55e", label: "" })),
+    { tile: selection.primary, color: "#f59e0b", label: "1" },
+    ...(selection.second ? [{ tile: selection.second, color: "#38bdf8", label: "2" }] : []),
+    ...(selection.third ? [{ tile: selection.third, color: "#38bdf8", label: "3" }] : [])
+  ];
+  ctx.save();
+  for (const { tile, color, label } of tiles) {
+    drawCampusHexPolygon(ctx, tile.px, tile.py, CAMPUS_HEX_R * 0.9);
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3 / (gameState.camera.zoom || 1);
+    ctx.stroke();
+    if (label) {
+      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f172a";
+      ctx.strokeText(label, tile.px, tile.py);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(label, tile.px, tile.py);
+    }
+  }
+  ctx.restore();
+}
+
 function selectModelForCustomizer(modelId, cat, manufacturerId = gameState.buildContext.manufacturerId) {
   gameState.buildContext.selectedModelId = modelId;
   gameState.buildContext.category = cat;
   gameState.buildContext.manufacturerId = manufacturerId;
+  gameState.buildContext.secondTileKey = null;
+  gameState.buildContext.thirdTileKey = null;
   document.querySelectorAll(".ride-list-row").forEach(row => row.classList.toggle(
     "active", row.dataset.modelId === modelId
   ));
@@ -7289,18 +7556,15 @@ function selectModelForCustomizer(modelId, cat, manufacturerId = gameState.build
   document.querySelector(".ride-scenery-field").style.display = cat === "legendary" ? "none" : "";
   let diagSelectHTML = "";
   if ((cat === "coaster" || cat === "tracked" || cat === "legendary") && model.spaces !== 1) {
-    const adjacentModelId = model.occupiesModelId || model.id;
-    const eligibleSecondHexes = getValidSecondHexOptions(park, primaryTile, adjacentModelId);
-    diagSelectHTML = `<div class="form-group"><label>Second Neighbor Hex (Same Land)</label><select id="selectSecondDiagTile">${eligibleSecondHexes.map(tile => {
-      const orientation = getMultiTileRideOrientation(primaryTile, tile);
-      const direction = orientation === "side" ? "Side-by-side" : `Diagonal ${orientation}`;
-      return `<option value="${tile.key}">${direction} (${tile.q}, ${tile.r})</option>`;
-    }).join("")}</select></div>`;
+    diagSelectHTML = `<div id="rideFootprintSelection" class="ride-footprint-selection"></div>`;
   }
 
   if (cat === "legendary") {
-    slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-gold);margin-bottom:.5rem;">Unique game-wide attraction • 40 ride points • Includes Immersive theming • Occupies the Log Flume slot.</div>${diagSelectHTML}`;
-    document.getElementById("previewSmoothnessOdds").textContent = "Legendary Ride • Occupies 2 neighboring hexes in the same land. Only one can be built in the game.";
+    const occupiesModel = COASTER_CATALOG.find(item => item.id === model.occupiesModelId) ||
+      TRACKED_RIDE_CATALOG.find(item => item.id === model.occupiesModelId);
+    slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-gold);margin-bottom:.5rem;">Unique game-wide attraction • 40 ride points • Includes immersive theming • Replaces the ${escapeHtml(occupiesModel?.name || model.occupiesModelId)} slot.</div>${diagSelectHTML}`;
+    document.getElementById("previewSmoothnessOdds").textContent =
+      `Legendary Ride • Occupies ${getRideFootprintDescription(model)} in the same land. Only one can be built in the game.`;
   } else if (cat === "facility") {
     slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-green);margin-bottom:.5rem;">${escapeHtml(model.desc)}</div>`;
     document.getElementById("previewSmoothnessOdds").textContent = "Facilities occupy 1 hex and can be themed at 50% of standard ride scenery cost.";
@@ -7315,7 +7579,7 @@ function selectModelForCustomizer(modelId, cat, manufacturerId = gameState.build
     slidersEl.innerHTML = h;
     document.getElementById("previewSmoothnessOdds").textContent = model.spaces === 1
       ? "Occupies 1 hex tile. Tracked Ride Scenery costs 2x base price."
-      : "Occupies 2 diagonal hexes. Tracked Ride Scenery costs 2x base price.";
+      : `Occupies ${getRideFootprintDescription(model)}. Tracked Ride Scenery costs 2x base price.`;
   } else {
     let h = diagSelectHTML;
     const lengthMax = Math.max(model.baseLen + model.lenStep * 10, model.initialSliderMaxLen);
@@ -7329,9 +7593,11 @@ function selectModelForCustomizer(modelId, cat, manufacturerId = gameState.build
         : smoothnessRule === "no_fine" ? "Rough or Smooth only"
           : `Smoothness Odds (${model.gen.toUpperCase()})`;
     document.getElementById("previewSmoothnessOdds").textContent =
-      `${smoothnessLabel} • Occupies ${model.spaces === 1 ? "1 hex" : "2 neighboring hexes"}.`;
+      `${smoothnessLabel} • Occupies ${getRideFootprintDescription(model)}.`;
   }
+  updateRideFootprintSelection();
   updateCustomizerPreview();
+  requestAnimationFrame(drawMapCanvas);
 }
 
 function calculateCustomizedRideSpecs() {
@@ -7438,6 +7704,7 @@ function updateCustomizerPreview() {
   const specs = calculateCustomizedRideSpecs();
   if (!specs) return;
   const player = gameState.players[gameState.activePlayerIdx];
+  const park = player.parks.find(item => item.id === gameState.selectedParkId);
   document.getElementById("previewTotalCost").textContent = `$${specs.totalCost.toFixed(2)}M`;
   document.getElementById("previewDiscountNote").textContent = specs.notes.length ? `Active Modifiers: ${specs.notes.join(" • ")}` : "";
   const manufacturer = MANUFACTURERS[specs.manufacturerId];
@@ -7446,9 +7713,26 @@ function updateCustomizerPreview() {
   if (player.legend.id === "angus_wynne" && specs.model.era === "classic" && specs.cat !== "facility") estScore *= 1.10;
   document.getElementById("previewTotalScore").textContent = `${estScore.toFixed(2)} pts`;
   const canAfford = player.cash >= specs.totalCost;
+  const needsAdjacentTiles =
+    ["coaster", "tracked", "legendary"].includes(specs.cat) && specs.model.spaces > 1;
+  const primaryTile = park.tiles.find(tile => tile.key === gameState.buildContext.plotId);
+  const secondTile = park.tiles.find(tile =>
+    tile.key === gameState.buildContext.secondTileKey
+  );
+  const thirdTile = park.tiles.find(tile =>
+    tile.key === gameState.buildContext.thirdTileKey
+  );
+  const hasValidFootprint = !needsAdjacentTiles ||
+    (secondTile && getValidSecondHexOptions(
+      park, primaryTile, specs.model.occupiesModelId || specs.model.id
+    ).some(tile => tile.key === secondTile.key) &&
+      (specs.model.spaces !== 3 || (thirdTile && getValidThirdHexOptions(
+        park, primaryTile, secondTile, specs.model.occupiesModelId || specs.model.id
+      ).some(tile => tile.key === thirdTile.key))));
   const btn = document.getElementById("btnConfirmBuildRide");
-  btn.disabled = !canAfford;
-  btn.textContent = canAfford ? `Build Attraction ($${specs.totalCost.toFixed(2)}M)` : `Insufficient Funds ($${specs.totalCost.toFixed(2)}M)`;
+  btn.disabled = !canAfford || !hasValidFootprint;
+  btn.textContent = !hasValidFootprint ? "Choose valid ride tiles" :
+    canAfford ? `Build Attraction ($${specs.totalCost.toFixed(2)}M)` : `Insufficient Funds ($${specs.totalCost.toFixed(2)}M)`;
 }
 
 function confirmBuildRide() {
@@ -7466,11 +7750,18 @@ function confirmBuildRide() {
   const requiresSecondHex = (specs.cat === "coaster" || specs.cat === "tracked" || specs.cat === "legendary") &&
     specs.model.spaces !== 1;
   const selectedSecondTile = requiresSecondHex
-    ? park.tiles.find(tile => tile.key === document.getElementById("selectSecondDiagTile")?.value)
+    ? park.tiles.find(tile => tile.key === gameState.buildContext.secondTileKey)
     : null;
   if (requiresSecondHex && (!selectedSecondTile ||
     !getValidSecondHexOptions(park, primaryTile, specs.model.occupiesModelId || specs.model.id)
       .some(tile => tile.key === selectedSecondTile.key))) return;
+  const selectedThirdTile = specs.model.spaces === 3
+    ? park.tiles.find(tile => tile.key === gameState.buildContext.thirdTileKey)
+    : null;
+  if (specs.model.spaces === 3 && (!selectedThirdTile ||
+    !getValidThirdHexOptions(
+      park, primaryTile, selectedSecondTile, specs.model.occupiesModelId || specs.model.id
+    ).some(tile => tile.key === selectedThirdTile.key))) return;
 
   player.cash -= specs.totalCost;
   if (specs.cat !== "facility") {
@@ -7490,6 +7781,7 @@ function confirmBuildRide() {
     modelId: specs.model.id, modelName: specs.model.name, era: specs.model.era,
     manufacturerId: specs.manufacturerId,
     primaryTileKey: primaryTile.key, secondaryTileKey: null,
+    tertiaryTileKey: null,
     zoneId: primaryTile.zoneId,
     themeLevel: specs.themeLevel,
     themedForZoneId: primaryTile.zoneId || "generic",
@@ -7551,6 +7843,7 @@ function confirmBuildRide() {
       ...baseProps, id: nextUid(rideCategory === "legendary" ? "legendary" : "ride"),
       name: customName, category: rideCategory, subType: specs.model.subType,
       spaces: specs.model.spaces || 2, secondaryTileKey: secTile ? secTile.key : null,
+      tertiaryTileKey: selectedThirdTile ? selectedThirdTile.key : null,
       techPoints: specs.techPoints, length: specs.length, height: specs.height,
       lifespan: specs.model.lifespan || 20,
       ...(rideCategory === "legendary" ? { occupiesModelId: specs.model.occupiesModelId } : {})
@@ -7560,17 +7853,25 @@ function confirmBuildRide() {
       secTile.rideId = trRide.id;
       secTile.isSecondaryHex = true;
     }
+    if (selectedThirdTile) {
+      selectedThirdTile.rideId = trRide.id;
+      selectedThirdTile.isSecondaryHex = true;
+    }
     park.rides.push(trRide);
     setRideAge(park, trRide, trRide.age);
     addNewsHeadline("ride", generateRideAdditionHeadline(player.ceoName, park.name, zoneName, customName, specs.model.name, park.rides.length, null));
   } else {
     const secTile = selectedSecondTile;
     const sm = rollCoasterSmoothness(player, specs.model.gen, specs.manufacturerId);
-    const coRide = { ...baseProps, id: nextUid("ride"), name: customName, category: "coaster", track: specs.model.track, gen: specs.model.gen, spaces: specs.model.spaces, secondaryTileKey: secTile ? secTile.key : null, length: specs.length, height: specs.height, inversions: specs.inversions, smoothnessTier: sm.tier, smoothnessPenalty: sm.penalty, lifespan: specs.model.lifespan };
+    const coRide = { ...baseProps, id: nextUid("ride"), name: customName, category: "coaster", track: specs.model.track, gen: specs.model.gen, spaces: specs.model.spaces, secondaryTileKey: secTile ? secTile.key : null, tertiaryTileKey: selectedThirdTile ? selectedThirdTile.key : null, length: specs.length, height: specs.height, inversions: specs.inversions, smoothnessTier: sm.tier, smoothnessPenalty: sm.penalty, lifespan: specs.model.lifespan };
     primaryTile.rideId = coRide.id;
     if (secTile) {
       secTile.rideId = coRide.id;
       secTile.isSecondaryHex = true;
+    }
+    if (selectedThirdTile) {
+      selectedThirdTile.rideId = coRide.id;
+      selectedThirdTile.isSecondaryHex = true;
     }
     park.rides.push(coRide);
     setRideAge(park, coRide, coRide.age);
@@ -7980,7 +8281,7 @@ function getAICatalogPreference(bot, model, category) {
   return score;
 }
 
-function buildAIRide(bot, park, category, model, primaryTile, secondTile, plan) {
+function buildAIRide(bot, park, category, model, primaryTile, secondTile, plan, thirdTile = null) {
   if (!primaryTile || primaryTile.rideId || !!primaryTile.isTrainStationTile !== !!model.isTrain ||
       !canBuildRideModelInPark(park, model, category).allowed || bot.cash < plan.totalCost) return false;
   bot.cash -= plan.totalCost;
@@ -7996,7 +8297,8 @@ function buildAIRide(bot, park, category, model, primaryTile, secondTile, plan) 
     modelName: model.name, category, era: model.era, manufacturerId: plan.manufacturerId,
     primaryTileKey: primaryTile.key,
     secondaryTileKey: secondTile ? secondTile.key : null,
-    zoneId: primaryTile.zoneId, spaces: secondTile ? 2 : 1,
+    tertiaryTileKey: thirdTile ? thirdTile.key : null,
+    zoneId: primaryTile.zoneId, spaces: model.spaces || 1,
     themeLevel: plan.themeLevel, themedForZoneId: primaryTile.zoneId || "generic",
     totalInvestment: plan.investedCost, baseBuildCost: model.cost, age: 0, refurbCount: 0,
     cultClassic: false, cultChecked: false, status: "open",
@@ -8024,6 +8326,10 @@ function buildAIRide(bot, park, category, model, primaryTile, secondTile, plan) 
   if (secondTile) {
     secondTile.rideId = ride.id;
     secondTile.isSecondaryHex = true;
+  }
+  if (thirdTile) {
+    thirdTile.rideId = ride.id;
+    thirdTile.isSecondaryHex = true;
   }
   park.rides.push(ride);
   setRideAge(park, ride, ride.age);
@@ -8322,21 +8628,32 @@ function executeAITurn(bot) {
             bot, park, model, category, rideReserve, null, null, manufacturerId
           );
           if (!plan) continue;
-          for (const [primaryTile, secondTile] of pairOptions) {
+          const modelFootprints = model.spaces === 3
+            ? freeTiles.flatMap(primaryTile =>
+              getValidTripleSecondHexOptions(park, primaryTile, model.id).flatMap(secondTile =>
+                getValidThirdHexOptions(park, primaryTile, secondTile, model.id)
+                  .map(thirdTile => [primaryTile, secondTile, thirdTile])
+              )
+            )
+            : pairOptions.map(([primaryTile, secondTile]) => [primaryTile, secondTile, null]);
+          for (const [primaryTile, secondTile, thirdTile] of modelFootprints) {
             if (!!primaryTile.isTrainStationTile !== !!model.isTrain) continue;
             if (category !== "flat" && (model.spaces === 1) !== (secondTile === null)) continue;
             if (category !== "flat" && model.spaces !== 1 &&
               (!secondTile || !getValidSecondHexOptions(park, primaryTile, model.id)
                 .some(tile => tile.key === secondTile.key))) continue;
+            if (model.spaces === 3 && (!thirdTile || !getValidThirdHexOptions(
+              park, primaryTile, secondTile, model.id
+            ).some(tile => tile.key === thirdTile.key))) continue;
             const manufacturer = MANUFACTURERS[manufacturerId];
             const manufacturerValue = Math.log(manufacturer?.capMult || 1) * 4 +
               (manufacturer?.pointsMod || 0) * 12;
             if (category === "coaster" && bot.legend.id === "jim_reid" &&
               modelExistsInOtherChainPark(bot, park.id, model.id)) {
-              options.push({ model, plan, primaryTile, secondTile, score: getAICatalogPreference(bot, model, category) + 20 + manufacturerValue });
+              options.push({ model, plan, primaryTile, secondTile, thirdTile, score: getAICatalogPreference(bot, model, category) + 20 + manufacturerValue });
             } else {
               options.push({
-                model, plan, primaryTile, secondTile,
+                model, plan, primaryTile, secondTile, thirdTile,
                 score: getAICatalogPreference(bot, model, category) -
                   plan.totalCost * 0.08 + manufacturerValue
               });
@@ -8347,7 +8664,7 @@ function executeAITurn(bot) {
       options.sort((a, b) => b.score - a.score);
       const choice = options[0];
       if (!choice || !buildAIRide(bot, park, category, choice.model,
-        choice.primaryTile, choice.secondTile, choice.plan)) break;
+        choice.primaryTile, choice.secondTile, choice.plan, choice.thirdTile)) break;
     }
 
     for (const zone of park.zones) {
@@ -8970,6 +9287,7 @@ function rollRandomAttractionName() {
 function closeModal(id) {
   document.getElementById(id).classList.remove("active");
   syncCampusLayerVisibility();
+  if (id === "buildRideModal") requestAnimationFrame(drawMapCanvas);
 }
 
 function escapeHtml(str) {

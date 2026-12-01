@@ -420,6 +420,7 @@ const TRACKED_RIDE_CATALOG = [
   { id: "log_flume", name: "Log Flume", era: "classic", subType: "family", cost: 5.5, points: 6.5, researchCost: 1.5, spaces: 2, lifespan: 20, maxPerPark: 1, hasLength: true, baseLen: 1000, maxLen: 4000, lenStep: 200, lenCost: 0.5, lenPts: 1.0, hasHeight: true, baseHeight: 40, maxHeight: 120, heightStep: 10, heightCost: 0.5, heightPts: 0.75 },
   { id: "rapids", name: "River Rapids", era: "modern", subType: "family", cost: 6.5, points: 7.5, researchCost: 2.0, spaces: 2, lifespan: 20, maxPerPark: 1, hasLength: true, baseLen: 1000, maxLen: 4000, lenStep: 200, lenCost: 0.5, lenPts: 1.0, hasHeight: true, baseHeight: 10, maxHeight: 50, heightStep: 10, heightCost: 0.75, heightPts: 1.0 },
   { id: "dark_ride", name: "Dark Ride", era: "modern", subType: "family", cost: 7.0, points: 8.5, researchCost: 2.5, spaces: 2, lifespan: 20, maxPerPark: 2, hasLength: true, baseLen: 400, maxLen: 1400, lenStep: 100, lenCost: 1.0, lenPts: 1.5 },
+  { id: "river_cruise", name: "River Cruise", era: "modern", subType: "family", cost: 7.0, points: 8.5, researchCost: 2.5, spaces: 3, tileShape: "triangle", lifespan: 20, maxPerPark: 2 },
   { id: "flying_theater", name: "Flying Theater", era: "advanced", subType: "thrill", cost: 12.0, points: 16.5, researchCost: 4.0, spaces: 1, lifespan: 25, maxPerPark: 1 }
 ];
 
@@ -449,6 +450,19 @@ const LEGENDARY_RIDE_CATALOG = [
     unlockModelId: "mine_train",
     occupiesModelId: "mine_train",
     uniqueGameWide: true
+  },
+  {
+    id: "legendary_mine_train",
+    name: "Legendary Mine Train",
+    era: "classic",
+    subType: "thrill",
+    cost: 80,
+    points: 40,
+    spaces: 2,
+    lifespan: 30,
+    unlockModelId: "mine_train",
+    occupiesModelId: "mine_train",
+    uniqueGameWide: true
   }
 ];
 
@@ -461,6 +475,7 @@ const RAW_COASTERS = [
   ["swinging","Swinging Coaster","steel","classic",15,6.0,1,2200,4000,100,.25,70,170,10,.25,false,0,0,0,false],
   ["spinning_coaster","Spinning Coaster","steel","modern",20,7.0,2,1800,3500,100,.5,60,130,10,.5,false,0,0,0,false],
   ["modern_wood","Modern Wood","wood","modern",20,7.0,3,2800,5000,100,.5,90,160,10,.5,false,0,0,0,false],
+  ["legendary_wood","Legendary Wood Coaster","wood","advanced",25,11.0,4,4000,8000,100,1,120,240,10,.5,true,0,20,1,false],
   ["modern_looper","Modern Looper","steel","modern",20,9.0,3,3200,5000,100,1,130,210,10,1,true,4,20,1,false],
   ["invert","Inverted Coaster","steel","modern",20,8.5,3,2500,4000,100,1,110,170,10,1,true,3,20,1,false],
   ["dive","Dive Coaster","steel","modern",20,10.0,2,2000,5000,100,1,150,350,10,1,true,2,20,1,false],
@@ -471,6 +486,7 @@ const RAW_COASTERS = [
   ["hyper","Hyper Coaster","steel","modern",20,13.5,5,4000,6000,100,1,220,270,10,1,true,0,20,1,false],
   ["launch","Launch Coaster","steel","modern",20,10.0,3,2400,5000,100,1,80,200,10,1,true,2,20,1,false],
   ["hydro_launch","Hydro Launch","steel","modern",20,12.0,4,2800,5000,100,1,200,470,20,1,true,1,20,1,false],
+  ["power_splash","Power Splash","steel","advanced",25,5.5,4,1000,1000,100,0,120,120,10,0,false,0,0,0,false],
   ["advanced_wood","Advanced Wood","wood","advanced",25,11.0,4,4000,8000,100,1,120,240,10,.5,true,0,20,1,false],
   ["steel_hybrid","Steel Hybrid Coaster","steel","advanced",25,9.0,3,3200,5000,100,1,130,210,10,1,true,4,20,1,true],
   ["giga","Giga Coaster","steel","advanced",25,16.0,4,4500,7000,100,1,310,370,10,1,true,0,20,1,false],
@@ -499,11 +515,12 @@ const COASTER_STAT_CURVE_BY_MODEL = {
   modern_looper: "steel_looper", invert: "inverted", dive: "dive", flying: "inverted",
   boomerang: "inverted", wing: "inverted", "4d_coaster": "inverted", hyper: "hyper",
   launch: "launch", hydro_launch: "launch", advanced_wood: "modern_wood",
+  legendary_wood: "modern_wood", power_splash: "launch",
   steel_hybrid: "hybrid", giga: "giga", strata: "giga", axis: "steel_looper", exa: "giga"
 };
 const NON_INVERTING_COASTER_IDS = new Set([
   "mine_train", "classic_wood", "wild_mouse", "spinning_coaster", "modern_wood", "advanced_wood",
-  "classic_hyper", "hyper", "giga", "strata", "exa"
+  "legendary_wood", "power_splash", "classic_hyper", "hyper", "giga", "strata", "exa"
 ]);
 
 const COASTER_CATALOG = RAW_COASTERS.map(c => {
@@ -511,7 +528,9 @@ const COASTER_CATALOG = RAW_COASTERS.map(c => {
   if (!statCurve) throw new Error(`Missing stat curve for coaster: ${c[0]}`);
   return {
     id: c[0], name: c[1], track: c[2], gen: c[3], era: c[3], lifespan: c[4], cost: c[5], researchCost: c[6],
-    spaces: c[0] === "boomerang" ? 1 : 2,
+    spaces: ["boomerang", "power_splash", "wild_mouse"].includes(c[0]) ? 1 :
+      ["giga", "exa", "legendary_wood"].includes(c[0]) ? 3 : 2,
+    ...( ["giga", "exa", "legendary_wood"].includes(c[0]) ? { tileShape: "line" } : {}),
     baseLen: c[7], initialSliderMaxLen: c[8], lenStep: 250, baseHeight: c[11], initialSliderMaxHeight: c[12], heightStep: 10,
     canInvert: c[15] && !NON_INVERTING_COASTER_IDS.has(c[0]), baseInv: c[16], initialSliderMaxInv: c[17],
     statCurve: { ...statCurve, baseH: c[11], baseL: c[7], baseI: c[16], canInvert: c[15] && !NON_INVERTING_COASTER_IDS.has(c[0]) }
@@ -530,7 +549,7 @@ const MANUFACTURERS = {
     id: "intramax", name: "Intramax", origin: "Switzerland",
     costMod: 0, issueMod: 0.05, capMult: 1.0, capRound: "ceil", pointsMod: 0.03,
     smoothnessRule: "normal", desc: "+3% Ride Points • +5% Issue Chance",
-    coasters: ["launch", "hyper", "giga", "strata", "exa", "hydro_launch", "invert", "modern_looper", "mine_train"],
+    coasters: ["launch", "hyper", "giga", "strata", "exa", "hydro_launch", "power_splash", "invert", "modern_looper", "mine_train"],
     flats: ["drop_tower", "rapids", "log_flume", "flying_theater", "dark_ride"]
   },
   bh: {
@@ -565,7 +584,7 @@ const MANUFACTURERS = {
     id: "rmc", name: "Rusty Mountain", origin: "USA",
     costMod: -0.20, issueMod: 0.10, capMult: 0.6, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "always_smooth", desc: "All Rides Smooth • -20% Cost • 0.6x Capacity • +10% Issue Chance",
-    coasters: ["steel_hybrid", "advanced_wood"],
+    coasters: ["steel_hybrid", "advanced_wood", "legendary_wood"],
     flats: []
   },
   sankyo: {
@@ -616,29 +635,32 @@ const MANUFACTURERS = {
     costMod: 0, issueMod: 0, capMult: 1.0, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "no_fine", roughPointsMod: -0.15, smoothPointsMod: 0.15,
     desc: "No Fine Rides • -15% Rough Points • +15% Smooth Points",
-    coasters: ["classic_wood", "modern_wood", "advanced_wood"],
+    coasters: ["classic_wood", "modern_wood", "advanced_wood", "legendary_wood"],
     flats: []
   },
   gtc: {
     id: "gtc", name: "GTC", origin: "USA",
     costMod: 0, issueMod: 0, capMult: 1.0, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "no_rough", desc: "No Rough Rides",
-    coasters: ["classic_wood", "modern_wood", "advanced_wood"],
+    coasters: ["classic_wood", "modern_wood", "advanced_wood", "legendary_wood"],
     flats: []
   }
 };
 
 const RIDE_CAPACITIES = {
   mine_train: { cycleRiders: 28, parkCapacity: 520 },
+  legendary_mine_train: { cycleRiders: 28, parkCapacity: 520 },
   classic_wood: { cycleRiders: 24, parkCapacity: 540 },
   modern_wood: { cycleRiders: 24, parkCapacity: 600 },
   advanced_wood: { cycleRiders: 24, parkCapacity: 620 },
+  legendary_wood: { cycleRiders: 24, parkCapacity: 620 },
   steel_hybrid: { cycleRiders: 24, parkCapacity: 640 },
   spinning_coaster: { cycleRiders: 20, parkCapacity: 480 },
   modern_looper: { cycleRiders: 28, parkCapacity: 600 },
   invert: { cycleRiders: 28, parkCapacity: 620 },
   launch: { cycleRiders: 24, parkCapacity: 580 },
   hydro_launch: { cycleRiders: 20, parkCapacity: 560 },
+  power_splash: { cycleRiders: 20, parkCapacity: 560 },
   dive: { cycleRiders: 24, parkCapacity: 580 },
   wing: { cycleRiders: 24, parkCapacity: 600 },
   flying: { cycleRiders: 28, parkCapacity: 560 },
@@ -670,6 +692,7 @@ const RIDE_CAPACITIES = {
   rapids: { cycleRiders: 54, parkCapacity: 860 },
   flying_theater: { cycleRiders: 72, parkCapacity: 920 },
   dark_ride: { cycleRiders: 80, parkCapacity: 950 },
+  river_cruise: { cycleRiders: 60, parkCapacity: 900 },
   stage_show: { cycleRiders: 120, parkCapacity: 1200 },
   restaurant: { cycleRiders: 25, parkCapacity: 250 },
   diner: { cycleRiders: 25, parkCapacity: 250 },
