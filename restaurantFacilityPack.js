@@ -1,4 +1,6 @@
-(function(){
+const RESTAURANT_FACILITY_ART = (() => {
+
+
 /* ===== core (shared by every pack) ===== */
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function shade(hex, amt){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=n&255;const f=c=>Math.round(amt<0?c*(1+amt):c+(255-c)*amt);return `rgb(${f(r)},${f(g)},${f(b)})`;}
@@ -484,5 +486,9 @@ function bakeRestaurant(theme,R,opts){opts=opts||{};const th=restaurantTheme(the
   return RESTAURANT_BAKE_CACHE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
 function drawRestaurantBaked(ctx,cx,cy,sprite){ctx.drawImage(sprite.canvas,cx-sprite.ox,cy-sprite.oy,sprite.w,sprite.h);}
 function restaurantFootprint(R,theme,opts){return bakeRestaurant(theme,R,opts).bbox;}
-window.RESTAURANT_FACILITY_ART={draw:drawRestaurant,drawBaked:drawRestaurantBaked,bake:bakeRestaurant};
+
+const $=id=>document.getElementById(id);
+const RTHEMES=[['standard','Unthemed park pavilion','#94a3b8','Glazed front, gabled roof and awning in your accent colour, with umbrella tables.'],['western','Western saloon','#d9b680','Two-storey saloon with a stepped boomtown front, a balcony porch, batwing doors and a hitching rail.'],['medieval','Sleepy Dragon–style inn','#86b05f','Stone ground floor, overhanging half-timber storey, shingled cross-gables, a dragon asleep on the ridge.'],['bavarian','Oktoberfest tent','#8fbf68','White-and-blue lozenge canvas roof, timber festival front, pretzel and stein signs, benches out front.'],['jungle','Skipper Canteen-style lodge','#5c9444','Salvaged riverside mess hall with rusted corrugated roof, bamboo veranda, a radio mast and a river boat.'],['tiki','Polynesian feast hall','#6da04a','Soaring thatched A-frame, carved totems, torches, an entrance mask and an outrigger canoe.'],['caribbean','Nassau pirate tavern','#d6c48e','Coquina arches, pink clapboard upper floor, galleried balcony, shingled roof and a Jolly Roger.'],['alps','Alpine winter lodge','#dfe8f2','Granite base, larch timber, deep snow roof with icicles, carved balcony and a smoking chimney.'],['gothic','Spooky Gothic tavern','#4a5568','Blackened timber and slate, a leaning tower, bats, and windows glowing yellow in the gloom.'],['classic','Festive midway food hall','#a4c86e','Striped awnings, a bulb-lit sign tower, corner cupolas, bunting and umbrella tables.'],['americana','Victorian (Main Street style)','#c9a98a','Gingerbread trim, bay window, mansard roof, a corner turret and a striped awning.'],['space','Glass-domed habitat','#8fa0b6','Geodesic glass dome over gardens and dining, a lit aluminium ring, an airlock tunnel, dish and solar wing.'],['retro','Octagonal retro-future hall','#dfe6ee','White octagon with tinted glass bands, an orange cantilever ring and a low pyramid roof with a starburst spire.'],['frontier','Log lodge','#7d9a5a','Peeled logs, river-stone chimney, a wide covered porch, a green roof and antlers in the gable.'],['fiesta','Colourful casita','#d9b27a','Hot-pink and turquoise plaster, barrel-tile awning, papel picado, marigolds and a sugar skull.'],['nordic','Viking mead hall','#7c9a82','Long timber hall with a turf-and-shingle roof, crossed dragon heads, round shields and a carved doorway.']];
+window.RESTAURANT_FACILITY_ART = { draw: drawRestaurant, drawBaked: drawRestaurantBaked, bake: bakeRestaurant, footprint: restaurantFootprint };
+return window.RESTAURANT_FACILITY_ART;
 })();

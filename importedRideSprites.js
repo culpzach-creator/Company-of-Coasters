@@ -1,6 +1,1095 @@
 /* Runtime renderers imported from the supplied ride sprite previews. */
 const IMPORTED_RIDE_SPRITE_PACKS = (() => {
   const coasters = {
+    modern_looper: (() => {
+
+
+/* ===== LOOPING COASTER (Arrow Dynamics style, two hexes, animated train) =====
+ * Layout (local frame, u along the hex pair, v toward the viewer): station on the back lane (east), straight chain lift west along the
+ * back wall, a banked crest turn, a steep first drop heading east, a vertical loop, an airtime hill, two back-to-back corkscrews,
+ * and a banked U-turn on the east hex into the station brake run. */
+const LC_ACCENT='#17a58d',LC_SUPPORT='#c23b2b',LC_TRAIN='#e8a91c';
+function lcShade(h,a){const n=parseInt(h.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255,f=v=>Math.max(0,Math.min(255,Math.round(a>=0?v+(255-v)*a:v*(1+a))));return'#'+((1<<24)+(f(r)<<16)+(f(g)<<8)+f(b)).toString(16).slice(1);}
+const LC_TH=Math.PI/3;
+function lcLoop(P,a,r,shift,fwd,n,z0,b){const d=[Math.cos(a),Math.sin(a)],l=[-Math.sin(a),Math.cos(a)],out=[];
+  for(let k=1;k<=n;k++){const t=k/n,ph=t*2*Math.PI,f=r*Math.sin(ph)+fwd*t;out.push([P[0]+d[0]*f+l[0]*shift*t,P[1]+d[1]*f+l[1]*shift*t,z0+r*(1-Math.cos(ph)),b||0]);}return out;}
+function lcHalf(P,a,r,shift,n,z0){const d=[Math.cos(a),Math.sin(a)],l=[-Math.sin(a),Math.cos(a)],out=[];
+  for(let k=1;k<=n;k++){const t=k/n,ph=t*Math.PI,f=r*Math.sin(ph);out.push([P[0]+d[0]*f+l[0]*shift*t,P[1]+d[1]*f+l[1]*shift*t,z0+r*(1-Math.cos(ph)),0]);}return out;}
+function lcControl(){const C=[],T={};let B=0;const add=(u,v,z,b,tag)=>{C.push([u,v,z,(b==null?B:b)]);if(tag)T[tag]=C.length-1;};const all=(a,t0,t1)=>{a.forEach((p,i)=>{C.push(p);if(i===0&&t0)T[t0]=C.length-1;if(i===a.length-1&&t1)T[t1]=C.length-1;});};
+  /* station on the back lane (heading west), one smooth S-bend into the lift line, then a dead-straight 45-degree chain lift (rise = run) */
+  add(0.90,-0.46,0.06,0,'stA');add(0.72,-0.46,0.06);add(0.52,-0.46,0.06,0,'stB');add(0.36,-0.45,0.06);add(0.24,-0.39,0.06);
+  add(0.14,-0.30,0.07,0,'lift0');
+  {const x0=0.14,z0=0.07,x1=-0.56,z1=0.78;for(let k=1;k<=6;k++){const t=k/6;add(x0+(x1-x0)*t,-0.30,z0+(z1-z0)*t,0,k===6?'lift1':null);}}
+  /* rounded crest, then a banked top turn around the west end rolling into the first drop that pulls out heading east on the front lane */
+  add(-0.70,-0.30,0.82,0,'crest0');add(-0.90,-0.30,0.80,0,'hold');add(-1.10,-0.29,0.75);add(-1.30,-0.21,0.68);add(-1.45,-0.05,0.58);add(-1.44,0.13,0.43);
+  add(-1.33,0.25,0.28);add(-1.18,0.31,0.17);add(-1.03,0.33,0.11);add(-0.93,0.33,0.10,0,'dropEnd');
+  /* vertical loop (circle with a little forward drift and sideways offset so the legs miss each other) */
+  all(lcLoop([-0.93,0.33],0,0.32,-0.06,0.46,30,0.10,0),'loop0','loop1');const pinchFrom=C.length;
+  /* camelback airtime hill over the middle of the pair, easing across to the east hex */
+  add(-0.22,0.29,0.20);add(0.02,0.31,0.38);add(0.24,0.34,0.50,0,'hill');add(0.46,0.40,0.38);add(0.66,0.45,0.22);add(0.80,0.46,0.13);
+  /* COBRA ROLL, heading east: an Immelmann (half loop + half roll) straight into a dive loop (half roll + half loop), the second half swinging back under the first */
+  add(0.95,0.46,0.12,0,'cobra0');
+  all(lcHalf([0.95,0.46],0,0.22,-0.06,18,0.12),null,'cobraA');
+  add(0.86,0.36,0.53,15);add(0.76,0.30,0.46,55);add(0.66,0.23,0.37,105);add(0.56,0.17,0.28,150);add(0.48,0.12,0.22,180);B=180;
+  add(0.40,0.07,0.25,200);add(0.32,0.03,0.33,250);add(0.24,-0.01,0.43,305);add(0.17,-0.04,0.51,345);add(0.10,-0.06,0.55,360,'cobraC');B=360;
+  for(let k=1;k<=16;k++){const t=k/16,ph=t*Math.PI,r2=0.215;C.push([0.10-r2*Math.sin(ph),-0.06-0.04*t,0.55-r2*(1-Math.cos(ph)),360]);}
+  T.cobra1=C.length-1;
+  /* run out low under the cobra, then a banked turnaround at the east end back into the station */
+  add(0.34,-0.10,0.12);add(0.60,-0.10,0.12);add(0.88,-0.12,0.14);add(1.14,-0.15,0.19);add(1.36,-0.19,0.26);add(1.54,-0.27,0.28,0,'turn0');add(1.63,-0.39,0.24);add(1.56,-0.51,0.16);add(1.38,-0.52,0.10);add(1.15,-0.48,0.07);
+  /* tile-edge squeeze: pull every lane in toward v=0 near the shared edge (u=0) and release it by |u|~0.7, so nothing crowds the short edge between the two hexes */
+  const pinch=u=>{const a=Math.min(1,Math.abs(u)/0.7);return 0.58+0.42*a*a*(3-2*a);};
+  C.forEach((c,i)=>{if(i>=pinchFrom)c[1]*=pinch(c[0]);});
+  return{pts:C,tags:T};}
+/* centripetal Catmull-Rom with shortest-angle interpolation of the bank (4th) component */
+function lcSpline(P){const n=P.length,out=[],S=12,d3=(a,b)=>Math.sqrt(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))||1e-3;
+  for(let i=0;i<n;i++){const p1=P[i],un=p=>{const q=p.slice();q[3]+=360*Math.round((p1[3]-p[3])/360);return q;},p0=un(P[(i-1+n)%n]),p2=un(P[(i+1)%n]),p3=un(P[(i+2)%n]);if(i===n-1)p2[3]=p1[3];if(i===n-2)p3[3]=p2[3];if(i===0)p0[3]=p1[3];const _u=0,t0=0,t1=t0+d3(p0,p1),t2=t1+d3(p1,p2),t3=t2+d3(p2,p3);
+    for(let k=0;k<S;k++){const t=t1+(t2-t1)*k/S,lp=(a,b,ta,tb)=>a.map((v,q)=>v*(tb-t)/(tb-ta)+b[q]*(t-ta)/(tb-ta));
+      const A1=lp(p0,p1,t0,t1),A2=lp(p1,p2,t1,t2),A3=lp(p2,p3,t2,t3),B1=lp(A1,A2,t0,t2),B2=lp(A2,A3,t1,t3);out.push({p:lp(B1,B2,t1,t2),ci:i+k/S});}}
+  return out;}
+function lcLayout(mode,dir){lcLayout._c=lcLayout._c||{};const key=mode+dir;if(lcLayout._c[key])return lcLayout._c[key];
+  const th=mode==='side'?0:LC_TH,mir=dir==='NE-SW',c=Math.cos(th),s=Math.sin(th);
+  const mapV=(a,b)=>{const x=a*c-b*s,y=a*s+b*c;return[mir?-x:x,y];};
+  const {pts,tags}=lcControl(),raw=lcSpline(pts),M=raw.length,Lc=[0];for(let i=1;i<=M;i++){const a=raw[i-1].p,b=raw[i%M].p;Lc.push(Lc[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));}
+  const tot=Lc[M],step=0.011,N=Math.round(tot/step),ds=tot/N,S=[];let j=0;
+  for(let m=0;m<N;m++){const sl=m/N*tot;while(Lc[j+1]<sl)j++;const f=(sl-Lc[j])/(Lc[j+1]-Lc[j]||1),a=raw[j],b=raw[(j+1)%M];let cb=b.ci;if(cb<a.ci)cb+=pts.length;S.push({p:a.p.map((v,q)=>v+(b.p[q]-v)*f),ci:a.ci+(cb-a.ci)*f});}
+  const Q=S.map(x=>x.p),T3=[],NB=[];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nz=v=>{const m=Math.hypot(...v)||1;return v.map(x=>x/m);};
+  const idxC=ci=>{let bi=0,bd=1e9;for(let i=0;i<N;i++){const d=Math.abs(S[i].ci-ci);if(d<bd){bd=d;bi=i;}}return bi;};
+  for(let i=0;i<N;i++){const a=Q[(i-1+N)%N],b=Q[(i+1)%N];T3.push(nz([b[0]-a[0],b[1]-a[1],b[2]-a[2]]));}
+  const upF=i=>{const t=T3[i],d=t[2];return nz([-d*t[0],-d*t[1],1-d*t[2]]);};
+  const RG=[[idxC(tags.dropEnd),idxC(tags.loop1)],[idxC(tags.cobra0),idxC(tags.cobra1)]],inR=i=>RG.findIndex(r=>i>=r[0]&&i<=r[1]);
+  for(let i=RG[1][1]+1;i<N;i++)Q[i][3]=0;   /* after the cobra roll the 360-degree roll value is just 'upright'; stop the closing segment from interpolating it back to 0 */
+  for(let i=0;i<N;i++){const k=inR(i);if(k<0||i===RG[k][0])NB.push(upF(i));else{const t=T3[i],pn=NB[i-1],d=dot(pn,t);NB.push(nz([pn[0]-d*t[0],pn[1]-d*t[1],pn[2]-d*t[2]]));}}
+  const OFF=new Array(N).fill(0);
+  RG.forEach(r=>{const b=r[1],n0=upF(b),t=T3[b],l0=crs(n0,t),e=Math.atan2(-dot(NB[b],l0),dot(NB[b],n0));for(let k=1;k<=70;k++){const w=1-k/70;OFF[(b+k)%N]=e*w*w*(3-2*w);}});
+  const bankOf=i=>{const t=T3[i],t2=T3[(i+2)%N],t0=T3[(i-2+N)%N];const hh=Math.hypot(t[0],t[1]),h0=Math.hypot(t0[0],t0[1]),h2=Math.hypot(t2[0],t2[1]);
+    let kap=0;if(hh>0.5&&h0>0.5&&h2>0.5){const a0=Math.atan2(t0[1],t0[0]),a2=Math.atan2(t2[1],t2[0]);let da=a2-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;kap=da/(4*ds);}
+    const base=Q[i][3]*Math.PI/180,sg=Math.cos(base)>=0?1:-1;return base-sg*Math.max(-0.95,Math.min(0.95,kap*0.2))*hh;};
+  const frame=(i,bank)=>{const t=T3[i],n0=NB[i],l0=crs(n0,t),cb=Math.cos(bank),sb=Math.sin(bank);return{L:[l0[0]*cb+n0[0]*sb,l0[1]*cb+n0[1]*sb,l0[2]*cb+n0[2]*sb],N:[n0[0]*cb-l0[0]*sb,n0[1]*cb-l0[1]*sb,n0[2]*cb-l0[2]*sb]};};
+  /* closure: spread any leftover twist between the end and the start of the circuit over the second half of the ride */
+  const fe=frame(N-1,bankOf(N-1)+OFF[N-1]),f0=frame(0,bankOf(0)+OFF[0]),te=T3[0],ecl=Math.atan2(dot(crs(fe.N,f0.N),te),dot(fe.N,f0.N)),kS=Math.floor(N*0.55);
+  const out=[];
+  for(let i=0;i<N;i++){const w=i<kS?0:(i-kS)/(N-kS),fr=frame(i,bankOf(i)+OFF[i]+ecl*w),t=T3[i],Lv=fr.L,Nv=fr.N;
+    const w2=mapV(Q[i][0],Q[i][1]),lw=mapV(Lv[0],Lv[1]),nw=mapV(Nv[0],Nv[1]),tw=mapV(t[0],t[1]);
+    out.push({X:w2[0],Y:w2[1],Z:Q[i][2],u:Q[i][0],v:Q[i][1],L:[lw[0],lw[1],Lv[2]],N:[nw[0],nw[1],Nv[2]],T:[tw[0],tw[1],t[2]],ci:S[i].ci,slope:Math.abs(t[2])});}
+  const idx=ci=>{let bi=0,bd=1e9;out.forEach((o,i)=>{const d=Math.abs(o.ci-ci);if(d<bd){bd=d;bi=i;}});return bi;};
+  const tg={};Object.keys(tags).forEach(k=>tg[k]=idx(tags[k]));
+  const hexes=mode==='side'?[[-0.866,0],[0.866,0]]:[[-0.433,-0.75],[0.433,0.75]];
+  return lcLayout._c[key]={N,ds,S:out,tg,th,mir,hexes:hexes.map(h=>[(mir?-h[0]:h[0]),h[1]]),mapV};}
+/* ---- ride cycle (the train pauses on the holding pad before the drop) ---- */
+function lcCycle(){if(lcCycle._c)return lcCycle._c;const L=lcLayout('side','NW-SE'),N=L.N,ds=L.ds,S=L.S,tg=L.tg;
+  let stop=tg.stB;for(let i=tg.stA;i<N;i++)if(S[i].u<=0.58){stop=i;break;}
+  const O=j=>(stop+j)%N,jh=(tg.hold-stop+N)%N,zc=S[O(jh)].Z,vl=0.36,vc=0.10,g=2.0,vs=0.10,ab=0.8,aa=0.45,v=new Array(N);
+  for(let j=0;j<N;j++){const o=S[O(j)];let sp;
+    if(j<jh)sp=Math.min(vl,Math.sqrt(2*aa*(j+1)*ds+0.0025));
+    else{const fr=(j-jh)/(N-jh),Eh=Math.max(0,vc*vc+2*g*(zc-o.Z)*(1-0.30*fr));sp=Math.max(Math.sqrt(Eh),0.30);}
+    sp=Math.min(sp,Math.sqrt(vs*vs+2*ab*(N-j)*ds));v[j]=Math.max(0.05,sp);}
+  const tm=[0];for(let j=0;j<N;j++)tm.push(tm[j]+ds/((v[j]+v[(j+1)%N])*0.5));
+  const dwell=3.2,pause=0,total=tm[N]+dwell+pause;
+  const names=[[0,tg.lift0,'Departing'],[tg.lift0,tg.crest0,'Lift hill'],[tg.crest0,tg.dropEnd,'Banked first drop'],[tg.dropEnd,tg.loop1,'Vertical loop'],[tg.loop1,tg.cobra0,'Airtime hill'],[tg.cobra0,tg.cobraC,'Cobra roll: Immelmann'],[tg.cobraC,tg.cobra1,'Cobra roll: dive loop'],[tg.cobra1,tg.turn0,'Run-out'],[tg.turn0,N,'Turnaround and brakes']];
+  const stateAt=i=>{for(const[a,b,n] of names)if(i>=a&&i<b)return n;return'Turnaround and brakes';};
+  return lcCycle._c={N,stop,total,dwell,pause,jh,tm,stateAt,hold:tg.hold};}
+function lcSample(time){const C=lcCycle(),t=((time%C.total)+C.total)%C.total;if(t<C.dwell)return{head:C.stop,state:'Boarding'};
+  let tt=t-C.dwell;const th=C.tm[C.jh];if(tt>=th&&tt<th+C.pause)return{head:C.hold,state:'Holding at the top'};if(tt>=th+C.pause)tt-=C.pause;
+  let lo=0,hi=C.N;while(lo<hi-1){const m=(lo+hi)>>1;if(C.tm[m]<=tt)lo=m;else hi=m;}const f=(tt-C.tm[lo])/((C.tm[lo+1]-C.tm[lo])||1),head=(C.stop+lo+f)%C.N;
+  return{head,state:C.stateAt(Math.floor(head))};}
+
+/* static layer (track, supports, station) cached as a depth-sorted item list; the train is merged in per frame */
+function lcBuild(R,mode,dir,o){lcBuild._c=lcBuild._c||{};const key=[mode,dir,R,o.accent,o.support].join('|');if(lcBuild._c[key])return lcBuild._c[key];
+  const accent=o.accent,sup=o.support,L=lcLayout(mode,dir),N=L.N,S=L.S,hw=0.0175,thk=0.012,sc=(X,Y,Z)=>[X*R,(0.58*Y-Z)*R];
+  const ctx0=null;const items=[];
+  const line=(c,a,b,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();};
+  const poly=(c,pts,fill,stroke,lw)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();if(fill){c.fillStyle=fill;c.fill();c.strokeStyle=fill;c.lineWidth=0.7;c.stroke();}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||R*0.006;c.stroke();}};
+  const P=i=>{const q=S[(i+N)%N];return sc(q.X,q.Y,q.Z);};
+  const ED=S.map(q=>{const c=sc(q.X,q.Y,q.Z),Lx=q.L,Nn=q.N,e=(s,w)=>sc(q.X+Lx[0]*hw*w*s,q.Y+Lx[1]*hw*w*s,q.Z+Lx[2]*hw*w*s);
+    const vis=Nn[1]+0.58*Nn[2]>0.02;return{p:c,E1:e(1,1),E2:e(-1,1),R1:e(1,0.8),R2:e(-1,0.8),vis,off:[-Nn[0]*thk*R,-(0.58*Nn[1]-Nn[2])*thk*R]};});
+  const rail=lcShade(accent,0.28),dk=lcShade(accent,-0.45),mid=lcShade(accent,-0.25);
+  const liftA=L.tg.lift0,liftB=L.tg.lift1;
+  const spineD=lcShade(accent,-0.5);
+  for(let i=0;i<N;i++){const j=(i+1)%N,ei=ED[i],ej=ED[j],q=S[i],kk=0.58*q.Y+q.Z*0.05,lift=i>=liftA&&i<liftB;
+    items.push({k:kk,f:c=>{const off=ei.off,sp=(m)=>[[ei.p[0]+off[0]*m,ei.p[1]+off[1]*m],[ej.p[0]+off[0]*m,ej.p[1]+off[1]*m]];
+      if(ei.vis){/* top of the track visible: spine box underneath, ties, two rails on top */
+        let a=sp(2.7);line(c,a[0],a[1],spineD,R*0.0125);a=sp(2.1);line(c,a[0],a[1],accent,R*0.0105);a=sp(1.9);line(c,a[0],a[1],rail,R*0.0028);
+        if(i%2===0)line(c,ei.E1,ei.E2,dk,R*0.0036);
+        line(c,ei.R1,ej.R1,mid,R*0.0078);line(c,ei.R2,ej.R2,mid,R*0.0078);line(c,ei.R1,ej.R1,rail,R*0.0052);line(c,ei.R2,ej.R2,rail,R*0.0052);
+        if(lift&&i%4===0)line(c,ei.E1,ei.E2,'#141a28',R*0.005);}
+      else{/* underside visible: the spine box in front, rails and ties behind it */
+        if(i%2===0)line(c,ei.E1,ei.E2,dk,R*0.0034);line(c,ei.R1,ej.R1,mid,R*0.0062);line(c,ei.R2,ej.R2,mid,R*0.0062);
+        line(c,ei.p,ej.p,spineD,R*0.0145);line(c,ei.p,ej.p,accent,R*0.0105);line(c,[ei.p[0]-off[0]*0.2,ei.p[1]-off[1]*0.2],[ej.p[0]-off[0]*0.2,ej.p[1]-off[1]*0.2],rail,R*0.0028);}}});}
+  /* supports: white tubular bents */
+  const tubeC=lcShade(sup,-0.38),tubeH=lcShade(sup,0.45),braceC=lcShade(sup,-0.18);
+  const tube=(c,a,b,w)=>{line(c,a,b,tubeC,w);line(c,[a[0]-w*0.2,a[1]],[b[0]-w*0.2,b[1]],tubeH,w*0.5);};
+  const foot=(c,g)=>{c.fillStyle='rgba(20,28,40,.30)';c.beginPath();c.ellipse(g[0],g[1]+R*0.003,R*0.028,R*0.011,0,0,7);c.fill();c.fillStyle=lcShade(sup,-0.5);c.beginPath();c.ellipse(g[0],g[1],R*0.017,R*0.0075,0,0,7);c.fill();};
+  const crest0=L.tg.crest0,holdI=L.tg.hold,l0=L.tg.loop0,l1=L.tg.loop1;
+  let apex=l0,az=0;for(let i=l0;i<=l1;i++)if(S[i].Z>az){az=S[i].Z;apex=i;}const apexList=[L.tg.cobraA,L.tg.cobraC];
+  const SB={u0:0.50,u1:0.98,v0:-0.58,v1:-0.36};
+  const inSB=q=>q.u>SB.u0-0.02&&q.u<SB.u1+0.02&&q.v>SB.v0&&q.v<SB.v1+0.04&&q.Z<0.12;
+  let acc=0,lastG=null,bent=0;
+  for(let i=0;i<N;i++){const q=S[i];acc+=L.ds;const inCrest=i>=crest0-10&&i<=holdI+4,sl=q.slope,lift=i>=L.tg.lift0&&i<L.tg.lift1,inLoop=i>=l0&&i<=l1,isApex=(i===apex||apexList.includes(i));
+    const thin=i>=L.tg.lift0&&i<=L.tg.dropEnd,tm_=thin?2:1;const sp=tm_*(isApex?0:inCrest?0.17:sl>0.7?0.24:lift?0.27:inLoop?0.22:q.Z>0.3?0.40:0.62);
+    if((!isApex&&(acc<sp||q.Z<0.08))||inSB(q))continue;
+    const G=sc(q.X,q.Y,0);if(!isApex&&lastG&&Math.hypot(G[0]-lastG[0],G[1]-lastG[1])<R*tm_*(inCrest?0.11:lift?0.14:0.17))continue;acc=0;lastG=G;bent++;
+    const H=ED[i].p,top=[H[0],H[1]+thk*R*1.2],kk=0.58*q.Y+q.Z*0.05-0.002,Lv=[q.L[0],0.58*q.L[1]],lm=Math.hypot(Lv[0],Lv[1])||1,lu=[Lv[0]/lm,Lv[1]/lm],Tv=[q.T[0],0.58*q.T[1]],tm=Math.hypot(Tv[0],Tv[1])||1,tu=[Tv[0]/tm,Tv[1]/tm],zf=Math.min(1,q.Z/0.9),par=bent%2?1:-1;
+    items.push({k:kk,f:c=>{
+      if(isApex){/* tall loop columns */
+        const sg=R*0.06,st=R*0.018;const legs=[-1,1].map(s=>({b:[G[0]+lu[0]*s*sg,G[1]+lu[1]*s*sg],t:[top[0]+lu[0]*s*st,top[1]+lu[1]*s*st]}));
+        legs.forEach(l=>foot(c,l.b));legs.forEach(l=>tube(c,l.b,l.t,R*0.027));
+        [[0.18,0.5],[0.52,0.82]].forEach(([f0,f1])=>{const p=(l,f)=>[l.b[0]+(l.t[0]-l.b[0])*f,l.b[1]+(l.t[1]-l.b[1])*f];line(c,p(legs[0],f0),p(legs[1],f1),braceC,R*0.008);line(c,p(legs[1],f0),p(legs[0],f1),braceC,R*0.008);});
+        line(c,[top[0]-lu[0]*R*0.07,top[1]-lu[1]*R*0.07],[top[0]+lu[0]*R*0.07,top[1]+lu[1]*R*0.07],tubeH,R*0.013);return;}
+      const sg=R*(0.026+(inCrest?0.05:0.07)*zf),ln=R*(inCrest?0.03:0.05)*zf*par,st=R*0.016,legs=[-1,1].map(s=>({b:[G[0]+lu[0]*s*sg+tu[0]*ln,G[1]+lu[1]*s*sg+tu[1]*ln],t:[top[0]+lu[0]*s*st,top[1]+lu[1]*s*st]}));
+      if(q.Z<0.32&&!inCrest){foot(c,G);tube(c,G,[(G[0]+top[0])/2,(G[1]+top[1])/2],R*0.02);tube(c,[(G[0]+top[0])/2,(G[1]+top[1])/2],top,R*0.014);line(c,[top[0]-lu[0]*R*0.04,top[1]-lu[1]*R*0.04],[top[0]+lu[0]*R*0.04,top[1]+lu[1]*R*0.04],tubeH,R*0.009);return;}
+      legs.forEach(l=>foot(c,l.b));legs.forEach(l=>tube(c,l.b,l.t,R*(0.015+0.007*zf)));
+      const X=(f0,f1)=>{const p=(l,f)=>[l.b[0]+(l.t[0]-l.b[0])*f,l.b[1]+(l.t[1]-l.b[1])*f];line(c,p(legs[0],f0),p(legs[1],f1),braceC,R*0.0065);line(c,p(legs[1],f0),p(legs[0],f1),braceC,R*0.0065);};
+      if(q.Z>0.2)X(0.12,0.46);if(q.Z>0.5)X(0.52,0.86);
+      line(c,[top[0]-lu[0]*R*0.045,top[1]-lu[1]*R*0.045],[top[0]+lu[0]*R*0.045,top[1]+lu[1]*R*0.045],tubeH,R*0.01);}});}
+  /* lift chain cogs / catwalk rungs */
+  for(let i=L.tg.lift0+4;i<L.tg.lift1;i+=7){const q=S[i];items.push({k:0.58*q.Y+q.Z*0.05+0.003,f:c=>{const a=sc(q.X+q.L[0]*hw*1.25,q.Y+q.L[1]*hw*1.25,q.Z),b=sc(q.X+q.L[0]*hw*2.9,q.Y+q.L[1]*hw*2.9,q.Z);line(c,a,b,lcShade(sup,-0.1),R*0.0045);}});}
+  /* station: open-front platform hall (back wall, posts, roof), platform slab in front */
+  const W=(u,v,z)=>{const m=L.mapV(u,v);return sc(m[0],m[1],z);};
+  const face=(c,pts3,nrm,col)=>{const n=L.mapV(nrm[0],nrm[1]);const vis=n[1]+0.58*nrm[2]>0.02;if(!vis)return;poly(c,pts3.map(p=>W(p[0],p[1],p[2])),col,lcShade(col,-0.3),R*0.004);};
+  const box=(c,u0,u1,v0,v1,z0,z1,top,fr,sd)=>{face(c,[[u0,v1,z0],[u1,v1,z0],[u1,v1,z1],[u0,v1,z1]],[0,1,0],fr);face(c,[[u1,v0,z0],[u1,v1,z0],[u1,v1,z1],[u1,v0,z1]],[1,0,0],sd);face(c,[[u0,v0,z0],[u0,v1,z0],[u0,v1,z1],[u0,v0,z1]],[-1,0,0],sd);face(c,[[u0,v0,z1],[u1,v0,z1],[u1,v1,z1],[u0,v1,z1]],[0,0,1],top);};
+  const bm=L.mapV((SB.u0+SB.u1)/2,SB.v0);
+  items.push({k:0.58*bm[1]+0.001,f:c=>{box(c,SB.u0,SB.u1,SB.v0,SB.v0+0.03,0,0.13,'#dfe4ee','#cfd6e2','#b3bccb');
+    for(let q=0;q<4;q++){const u=SB.u0+0.03+q*(SB.u1-SB.u0-0.06)/3;box(c,u-0.007,u+0.007,-0.545,-0.53,0,0.13,'#e8ecf4','#d6dce8','#b3bccb');}
+    box(c,SB.u0-0.025,SB.u1+0.025,-0.60,-0.50,0.13,0.15,'#e4e8f0',accent,lcShade(accent,-0.3));}});
+  const pm=L.mapV((SB.u0+SB.u1)/2,SB.v1);
+  items.push({k:0.58*pm[1]+0.04,f:c=>{box(c,SB.u0-0.02,SB.u1+0.02,-0.42,-0.33,0,0.03,'#c9c2b2','#b0a995','#968f7c');
+    for(let q=0;q<5;q++){const u=SB.u0+0.02+q*(SB.u1-SB.u0-0.04)/4;box(c,u-0.004,u+0.004,-0.352,-0.344,0.03,0.07,'#e8ecf4','#d6dce8','#b3bccb');}
+    face(c,[[SB.u0,-0.344,0.062],[SB.u1,-0.344,0.062],[SB.u1,-0.344,0.07],[SB.u0,-0.344,0.07]],[0,1,0],'#aab3c4');}});
+  /* load/brake fins (little signs) */
+  items.sort((a,b)=>a.k-b.k);
+  return lcBuild._c[key]={items,L,sc};}
+/* train: 4 cars, 2 rows x 2 seats each; car box in the track frame */
+function lcCars(L,head,count){const N=L.N,spc=0.068/L.ds,out=[];for(let q=0;q<count;q++){let h=head-q*spc;h=((h%N)+N)%N;const i=Math.floor(h),f=h-i,A=L.S[i],B=L.S[(i+1)%N];
+  const mix=(x,y)=>x.map((v,k)=>v+(y[k]-v)*f),nrm=v=>{const m=Math.hypot(...v)||1;return v.map(a=>a/m);};
+  out.push({X:A.X+(B.X-A.X)*f,Y:A.Y+(B.Y-A.Y)*f,Z:A.Z+(B.Z-A.Z)*f,T:nrm(mix(A.T,B.T)),L:nrm(mix(A.L,B.L)),N:nrm(mix(A.N,B.N)),lead:q===0,idx:q});}return out;}
+function lcDrawCar(c,R,cr,col,accent){const sc=(X,Y,Z)=>[X*R,(0.58*Y-Z)*R],t=cr.T,l=cr.L,n=cr.N;
+  const pt=(a,b,h)=>sc(cr.X+t[0]*a+l[0]*b+n[0]*h,cr.Y+t[1]*a+l[1]*b+n[1]*h,cr.Z+t[2]*a+l[2]*b+n[2]*h);
+  const hl=0.030,hw2=0.052,h0=0.006,h1=0.022;
+  const vv=(m)=>{const w=[t[0]*m[0]+l[0]*m[1]+n[0]*m[2],t[1]*m[0]+l[1]*m[1]+n[1]*m[2],t[2]*m[0]+l[2]*m[1]+n[2]*m[2]];return w[1]+0.58*w[2];};
+  const poly=(pts,fill,st,lw)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=st||fill;c.lineWidth=lw||0.6;c.stroke();};
+  /* wheel carriage straddling the spine */
+  poly([pt(-hl*0.8,-0.02,0),pt(hl*0.8,-0.02,0),pt(hl*0.8,0.02,0),pt(-hl*0.8,0.02,0)],'#2a3144');
+  const faces=[[[0,0,1],[[-hl,-hw2,h1],[hl,-hw2,h1],[hl,hw2,h1],[-hl,hw2,h1]],lcShade(col,0.10)],[[0,0,-1],[[-hl,-hw2,h0],[hl,-hw2,h0],[hl,hw2,h0],[-hl,hw2,h0]],lcShade(col,-0.6)],
+    [[1,0,0],[[hl,-hw2,h0],[hl,hw2,h0],[hl,hw2,h1],[hl,-hw2,h1]],lcShade(col,0.0)],[[-1,0,0],[[-hl,-hw2,h0],[-hl,hw2,h0],[-hl,hw2,h1],[-hl,-hw2,h1]],lcShade(col,-0.3)],
+    [[0,1,0],[[-hl,hw2,h0],[hl,hw2,h0],[hl,hw2,h1],[-hl,hw2,h1]],lcShade(col,-0.2)],[[0,-1,0],[[-hl,-hw2,h0],[hl,-hw2,h0],[hl,-hw2,h1],[-hl,-hw2,h1]],lcShade(col,-0.2)]];
+  faces.forEach(([m,pts,fc])=>{if(vv(m)>0.02)poly(pts.map(p=>pt(p[0],p[1],p[2])),fc,lcShade(fc,-0.35),R*0.003);});
+  /* four seats across: seat back, rider (head and shoulders) and an over-the-shoulder restraint */
+  const sh=['#3b82f6','#ef4444','#22c55e','#f8fafc','#a855f7','#f97316'];
+  [-1.5,-0.5,0.5,1.5].forEach((s4,k)=>{const b=s4*hw2*0.5,sb=pt(-hl*0.55,b,h1+0.012),bt=pt(-hl*0.55,b,h1),hd=pt(-hl*0.30,b,h1+0.024),sd=pt(-hl*0.30,b,h1+0.012),rs=pt(hl*0.05,b,h1+0.015);
+    c.strokeStyle='#1d2433';c.lineWidth=R*0.0105;c.beginPath();c.moveTo(bt[0],bt[1]);c.lineTo(sb[0],sb[1]);c.stroke();
+    c.fillStyle=sh[(cr.idx*3+k)%sh.length];c.beginPath();c.ellipse(sd[0],sd[1],R*0.0065,R*0.0055,0,0,7);c.fill();
+    c.fillStyle='#f1d3b3';c.beginPath();c.arc(hd[0],hd[1],R*0.0052,0,7);c.fill();
+    c.strokeStyle='#161b28';c.lineWidth=R*0.0042;c.beginPath();c.moveTo(sd[0],sd[1]);c.lineTo(rs[0],rs[1]);c.stroke();});
+  const noseA=pt(hl,0,h1-0.010),noseB=pt(hl,0,h1);c.strokeStyle=lcShade(col,0.5);c.lineWidth=R*0.003;c.beginPath();c.moveTo(noseA[0],noseA[1]);c.lineTo(noseB[0],noseB[1]);c.stroke();
+}
+function lcRender(ctx,cx,cy,R,mode,dir,o){o=o||{};const op={accent:o.accent||LC_ACCENT,support:o.support||LC_SUPPORT},B=lcBuild(R,mode,dir,op),L=B.L,train=o.train||LC_TRAIN;
+  const cars=o.head==null||o.noTrain?[]:lcCars(L,o.head,7).map(cr=>({k:0.58*cr.Y+0.05*cr.Z+0.012,cr}));cars.sort((a,b)=>a.k-b.k);
+  ctx.save();ctx.translate(cx,cy);ctx.lineJoin='round';ctx.lineCap='round';let ci=0;
+  for(const it of B.items){while(ci<cars.length&&cars[ci].k<=it.k){lcDrawCar(ctx,R,cars[ci].cr,train,op.accent);ci++;}it.f(ctx);}
+  while(ci<cars.length){lcDrawCar(ctx,R,cars[ci].cr,train,op.accent);ci++;}
+  ctx.restore();}
+
+/* ===== PACK API =====
+   Two-hex ride. (cx,cy) = midpoint of the two hex centres; R = hex radius in px. Ride only (no ground), live-animated train.
+   drawLoopingCoasterSide(ctx,cx,cy,R,{accent,support,train,head})
+   drawLoopingCoasterDiag(ctx,cx,cy,R,{dir:'NW-SE'|'NE-SW',accent,support,train,head})
+   head = float sample index of the lead car (use loopingCoasterSample(seconds).head), omit for no train. */
+function drawLoopingCoasterSide(ctx,cx,cy,R,o){o=o||{};lcRender(ctx,cx,cy,R,'side','NW-SE',o);}
+function drawLoopingCoasterDiag(ctx,cx,cy,R,o){o=o||{};lcRender(ctx,cx,cy,R,'diag',o.dir==='NE-SW'?'NE-SW':'NW-SE',o);}
+function loopingCoasterSample(t){return lcSample(t);}
+const LC_COLORWAYS=[['#17a58d','#c23b2b','#e8a91c','Teal track, red supports, gold train'],['#c2671f','#1e3a8a','#1f2937','Copper track, navy supports'],['#2563eb','#f4f6fa','#dc2626','Blue track, white supports, red train'],['#dc2626','#1e293b','#f8fafc','Red track, charcoal supports'],['#facc15','#1e293b','#1d4ed8','Yellow track, blue train'],['#16a34a','#f4f6fa','#facc15','Green track, yellow train'],['#0f172a','#cbd5e1','#ef4444','Black track, silver supports']];
+const LC_BAKE={};
+function bakeLoopingCoaster(kind,R,opts){opts=opts||{};const pr=opts.pixelRatio||1,a=opts.accent||LC_ACCENT,s=opts.support||LC_SUPPORT,tr=opts.train||LC_TRAIN,hd=opts.head==null?lcCycle().stop:opts.head,key=[kind,R,a,s,tr,pr,hd].join('|');if(LC_BAKE[key])return LC_BAKE[key];
+  const W=Math.ceil(R*6*pr),H=Math.ceil(R*5*pr),ax=W/2,ay=H*0.72,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.scale(pr,pr);
+  const mode=kind==='side'?'side':'diag',dir=kind==='diag-nesw'?'NE-SW':'NW-SE';lcRender(c,ax/pr,ay/pr,R,mode,dir,{accent:a,support:s,train:tr,head:hd});
+  const d=cv.getContext('2d').getImageData(0,0,W,H).data;let x0=W,y0=H,x1=0,y1=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(d[(y*W+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  const pad=2,bx=Math.max(0,x0-pad),by=Math.max(0,y0-pad),bw=Math.min(W,x1+pad+1)-bx,bh=Math.min(H,y1+pad+1)-by,out=document.createElement('canvas');out.width=bw;out.height=bh;out.getContext('2d').drawImage(cv,bx,by,bw,bh,0,0,bw,bh);
+  return LC_BAKE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
+function drawLoopingCoasterBaked(ctx,cx,cy,sp){ctx.drawImage(sp.canvas,cx-sp.ox,cy-sp.oy,sp.w,sp.h);}
+function loopingCoasterCircles(kind,R){const mode=kind==='side'?'side':'diag',dir=kind==='diag-nesw'?'NE-SW':'NW-SE',L=lcLayout(mode,dir),c=[];for(let i=0;i<L.N;i+=6){const o=L.S[i];c.push({x:o.X*R,y:o.Y*R*0.58,r:R*0.105});}return{tiles:L.hexes.map(h=>[h[0]*R,h[1]*R*0.58]),circles:c};}
+
+      return { side: drawLoopingCoasterSide, diag: drawLoopingCoasterDiag, sample: loopingCoasterSample };
+    })(),
+    axis: (() => {
+
+/* ===== THEME PACK CORE ===== */
+// Deterministic PRNG for repeatable theme scenery placement per seed and tier
+function mulberry(a) {
+  return function() {
+    a |= 0;
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Shade a hex color positively (lighten) or negatively (darken)
+function shade(hex, amt) {
+  if (!hex || hex[0] !== '#') return hex || '#888888';
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = c => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+const TH = {
+  ln(ctx, a, b, c, w) {
+    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  },
+  ell(ctx, x, y, rx, ry, c, rot) {
+    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, 7); ctx.fill();
+  },
+  poly(ctx, pts, fill, stroke, lw) {
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  },
+  iso(x, y, u, X, Y, Z) { return [x + (X - Y) * 0.7 * u, y + (X + Y) * 0.35 * u - Z * u]; },
+  box(ctx, x, y, u, x0, x1, y0, y1, z0, z1, cf, ce, ct) {
+    const I = (X, Y, Z) => TH.iso(x, y, u, X, Y, Z);
+    TH.poly(ctx, [I(x0, y1, z0), I(x1, y1, z0), I(x1, y1, z1), I(x0, y1, z1)], cf);
+    TH.poly(ctx, [I(x1, y0, z0), I(x1, y1, z0), I(x1, y1, z1), I(x1, y0, z1)], ce);
+    TH.poly(ctx, [I(x0, y0, z1), I(x1, y0, z1), I(x1, y1, z1), I(x0, y1, z1)], ct);
+  },
+  blob(ctx, x, y, rx, ry, col, rnd, n) {
+    const pts = []; n = n || 8;
+    for (let k = 0; k < n; k++) {
+      const a = k / n * 6.283, rr = 0.78 + rnd() * 0.3;
+      pts.push([x + Math.cos(a) * rx * rr, y + Math.sin(a) * ry * rr]);
+    }
+    TH.poly(ctx, pts, col);
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    ctx.beginPath(); ctx.ellipse(x - rx * 0.25, y - ry * 0.3, rx * 0.45, ry * 0.35, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    ctx.beginPath(); ctx.ellipse(x + rx * 0.35, y + ry * 0.25, rx * 0.4, ry * 0.5, 0, 0, 7); ctx.fill();
+  }
+};
+
+/* ===== FRONTIER PACK ===== */
+const F = { bark: '#6b4a2b', endc: '#d9b27a', pine: '#2f5f3a', pineL: '#3d7348' };
+const fsh = (c, x, y, rx, h) => {
+  c.fillStyle = 'rgba(12,34,14,.32)';
+  c.beginPath(); c.ellipse(x + h * 0.16, y + rx * 0.06, rx, rx * 0.38, 0, 0, 7); c.fill();
+};
+function frFir(c, x, y, u, s) {
+  const H = u * 6.2 * s, tiers = 6;
+  fsh(c, x, y, u * 1.6 * s, H);
+  TH.ln(c, [x, y], [x, y - u * 1.2 * s], '#4a3320', u * 0.5 * s);
+  for (let k = 0; k < tiers; k++) {
+    const t = k / (tiers - 1), by = y - u * 1.0 * s - H * 0.76 * t, w = u * (1.75 - 1.2 * t) * s, h = u * 1.5 * s;
+    TH.poly(c, [[x - w, by + h * 0.2], [x - w * 0.35, by - h * 0.3], [x, by - h * 1.15], [x + w * 0.35, by - h * 0.3], [x + w, by + h * 0.2], [x, by + h * 0.55]], k % 2 ? F.pine : F.pineL);
+    TH.poly(c, [[x, by - h * 1.15], [x + w * 0.35, by - h * 0.3], [x + w, by + h * 0.2], [x + w * 0.3, by + h * 0.35]], 'rgba(8,30,18,.4)');
+  }
+}
+const FRONTIER_PACK = {
+  id: 'frontier', name: 'Frontier', ground: '#7d955d', groundDark: '#6b8350', border: '#566e42',
+  tiers: {
+    1: { budget: 4, decals: 2, landmark: 0, pool: [] },
+    2: { budget: 7, decals: 3, landmark: 0, pool: [] },
+    3: { budget: 11, decals: 4, landmark: 0, pool: [] },
+    4: { budget: 15, decals: 5, landmark: 0, pool: [] }
+  },
+  assets: {
+    pebbleBar: { cat: 'decal', w: 2.0, tier: 1, weight: 3, cost: 0, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v + 5); TH.ell(c, x, y, u * 2.0, u * 0.9, '#b9b4a2');
+      for (let k = 0; k < 22; k++) {
+        const a = r() * 6.283, rr = Math.sqrt(r());
+        TH.ell(c, x + Math.cos(a) * u * 1.8 * rr, y + Math.sin(a) * u * 0.8 * rr, u * 0.14, u * 0.09, ['#8a8f96', '#a8a290', '#c9c3b0', '#6f747a'][k % 4]);
+      }
+    }},
+    pineNeedles: { cat: 'decal', w: 2.2, tier: 1, weight: 3.5, cost: 0, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v + 8); TH.ell(c, x, y, u * 2.2, u * 0.95, '#6b4f32');
+      for (let k = 0; k < 26; k++) {
+        const a = r() * 6.283, rr = Math.sqrt(r()), px = x + Math.cos(a) * u * 2.0 * rr, py = y + Math.sin(a) * u * 0.85 * rr;
+        TH.ln(c, [px, py], [px + u * 0.28, py - u * 0.1], k % 3 ? '#4a3320' : '#8a6a45', u * 0.04);
+      }
+    }},
+    pineTree: { cat: 'tree', w: 1.8, tier: 2, weight: 3.5, cost: 2, max: 2, h: 'mid', draw(c, x, y, u, v) { frFir(c, x, y, u, 1.3 + (v % 3) * 0.12); }},
+    firGrove: { cat: 'tree', w: 2.3, tier: 2, weight: 3, cost: 2, max: 2, h: 'mid', draw(c, x, y, u, v) {
+      [[-1.1, 0.2, 0.8], [1.0, 0.3, 0.92], [0.0, -0.5, 0.7]].sort((a, b) => a[1] - b[1]).forEach(([dx, dy, s]) => frFir(c, x + dx * u, y + dy * u, u, s));
+    }},
+    berryBush: { cat: 'plant', w: 1.4, tier: 1, weight: 3.5, cost: 1, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v * 3 + 6); fsh(c, x, y, u * 1.4, u);
+      [[-0.7, -0.5, 0.85, '#3f7a45'], [0.7, -0.5, 0.8, '#4a8a4c'], [0, -0.95, 0.95, '#559858']].forEach(([dx, dy, s, col]) => TH.blob(c, x + dx * u, y + dy * u, u * s, u * s * 0.72, col, r, 9));
+    }},
+    boulders: { cat: 'rock', w: 1.6, tier: 1, weight: 3.5, cost: 1, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v * 13 + 3); fsh(c, x, y, u * 1.9, u * 1.4);
+      [[0.0, 0.0, 1.0, 1.0, '#80858d'], [-1.0, 0.2, 0.65, 0.6, '#6f747c'], [0.9, 0.25, 0.6, 0.55, '#8f949b']].forEach(([dx, dy, sx, sy, col]) => TH.blob(c, x + dx * u, y - u * 0.55 * sy + dy * u, u * 0.9 * sx, u * 0.75 * sy, col, r, 9));
+    }},
+    fallenLog: { cat: 'plant', w: 2.2, tier: 1, weight: 3, cost: 1, max: 2, h: 'low', draw(c, x, y, u) {
+      const I = (X, Y, Z) => TH.iso(x, y, u, X, Y, Z); fsh(c, x, y, u * 2.2, u * 1.4);
+      const a = I(-2.0, 0, 0.45), b = I(2.0, 0, 0.45);
+      TH.ln(c, a, b, '#4a3320', u * 1.1); TH.ln(c, a, b, F.bark, u * 0.9); TH.ell(c, b[0], b[1], u * 0.45, u * 0.55, F.endc);
+    }}
+  }
+};
+
+/* ===== JUNGLE PACK ===== */
+const J = { st: '#bdb9a0', stD: '#8e8a72', stL: '#dad7c3' };
+const jbox = (c, x, y, u, x0, x1, y0, y1, z0, z1) => TH.box(c, x, y, u, x0, x1, y0, y1, z0, z1, J.st, J.stD, J.stL);
+const jsh = (c, x, y, rx, h) => {
+  c.fillStyle = 'rgba(8,26,10,.36)';
+  c.beginPath(); c.ellipse(x + h * 0.16, y + rx * 0.06, rx, rx * 0.38, 0, 0, 7); c.fill();
+};
+const JUNGLE_PACK = {
+  id: 'jungle', name: 'Jungle', ground: '#587c48', groundDark: '#456a3a', border: '#35552c',
+  tiers: {
+    1: { budget: 4, decals: 2, landmark: 0, pool: [] },
+    2: { budget: 7, decals: 3, landmark: 0, pool: [] },
+    3: { budget: 11, decals: 4, landmark: 0, pool: [] },
+    4: { budget: 15, decals: 5, landmark: 0, pool: [] }
+  },
+  assets: {
+    leafLitter: { cat: 'decal', w: 2.2, tier: 1, weight: 4, cost: 0, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v + 8); TH.ell(c, x, y, u * 2.1, u * 0.9, '#3f5f36');
+      for (let k = 0; k < 22; k++) {
+        const a = r() * 6.283, rr = Math.sqrt(r());
+        TH.ell(c, x + Math.cos(a) * u * 1.9 * rr, y + Math.sin(a) * u * 0.8 * rr, u * 0.17, u * 0.08, ['#6a5a2e', '#4e7a3a', '#8a6a30'][k % 3], r() * 3);
+      }
+    }},
+    lilyPond: { cat: 'decal', w: 2.2, tier: 1, weight: 2.5, cost: 0, h: 'low', draw(c, x, y, u) {
+      TH.ell(c, x, y, u * 2.2, u * 1.0, '#3a5a3a'); TH.ell(c, x, y, u * 1.95, u * 0.86, '#2f7f78'); TH.ell(c, x - u * 0.2, y - u * 0.05, u * 1.5, u * 0.6, '#3a9a8e');
+    }},
+    fernCluster: { cat: 'flora', w: 1.6, tier: 1, weight: 4, cost: 1, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v * 5 + 2); jsh(c, x, y, u * 1.6, u * 1.5);
+      for (let k = 0; k < 8; k++) {
+        const a = -3.1 + k * 0.45, l = u * (1.7 + r() * 0.7), ex = x + Math.cos(a) * l, ey = y - Math.abs(Math.sin(a)) * l * 0.9 - u * 0.2;
+        c.strokeStyle = k % 2 ? '#3f8f45' : '#4aa14e'; c.lineWidth = u * 0.07; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + (ex - x) * 0.45, y - l * 0.95, ex, ey); c.stroke();
+      }
+    }},
+    palmTree: { cat: 'tree', w: 1.8, tier: 2, weight: 3, cost: 2, max: 2, h: 'mid', draw(c, x, y, u, v) {
+      const r = mulberry(v * 9 + 4), H = u * (6.2 + r() * 1.2), lean = (r() - 0.5) * u * 1.8;
+      jsh(c, x, y, u * 2.0, H); c.strokeStyle = '#6a5236'; c.lineWidth = u * 0.52; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + lean * 0.2, y - H * 0.5, x + lean, y - H); c.stroke();
+      const tx = x + lean, ty = y - H;
+      for (let k = 0; k < 8; k++) {
+        const a = -3.1 + k * 0.55, l = u * 2.6, ex = tx + Math.cos(a) * l, ey = ty + Math.sin(a) * l * 0.5 + u * 0.8;
+        c.strokeStyle = k % 2 ? '#2f7f3a' : '#3f9a48'; c.lineWidth = u * 0.18;
+        c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo(tx + (ex - tx) * 0.55, ty - u * 1.1, ex, ey); c.stroke();
+      }
+    }},
+    mossBoulder: { cat: 'rock', w: 1.6, tier: 1, weight: 3.5, cost: 1, h: 'low', draw(c, x, y, u, v) {
+      const r = mulberry(v * 13 + 3); jsh(c, x, y, u * 1.9, u * 1.4);
+      [[0.0, 0.0, 1.0, 1.0, '#7d7f70'], [-1.0, 0.2, 0.65, 0.6, '#6e7062'], [0.9, 0.25, 0.6, 0.55, '#8a8c7c']].forEach(([dx, dy, sx, sy, col]) => TH.blob(c, x + dx * u, y - u * 0.55 * sy + dy * u, u * 0.9 * sx, u * 0.75 * sy, col, r, 9));
+    }},
+    glyphBlock: { cat: 'ruin', w: 1.3, tier: 1, weight: 3.5, cost: 1, h: 'low', draw(c, x, y, u) {
+      jsh(c, x, y, u * 1.4, u * 2); jbox(c, x, y, u, -1.0, 1.0, -0.8, 0.8, 0, 1.6);
+    }}
+  }
+};
+
+function placeThemeAssets(pack, tier, R, seed, opts) {
+  opts = opts || {};
+  const avoid = opts.avoid || null;
+  const rnd = mulberry(seed * 7919 + tier * 131), u = R * 0.068, T = pack.tiers[tier], out = [], decals = [], TAU = Math.PI * 2;
+  if (!T) return { assets: out, decals, u };
+  const inside = (x, y, k) => { const X = Math.abs(x) / R, Y = Math.abs(y) / (0.58 * R); return X <= 0.866 * k && Y <= k - X / 1.732; };
+  const ids = Object.keys(pack.assets), cnt = {};
+  const free = (x, y, w) => out.every(o => Math.hypot(o.x - x, (o.y - y) * 1.7) > (o.w + w) * u * 0.8);
+  const clearOfCenter = (x, y, w, h) => {
+    if (avoid) {
+      const kk = h === 'tall' ? 0.75 : 0.85;
+      for (const a of avoid) { if (Math.hypot(x - a.x, (y - a.y) * 1.7) < a.r + w * u * kk) return false; }
+      return true;
+    }
+    const kx = h === 'tall' ? 0.28 : 0.75, ky = h === 'tall' ? 0.18 : 0.4, ex = R * 0.52 + w * u * kx, ey = R * 0.34 + w * u * ky;
+    return x * x / (ex * ex) + y * y / (ey * ey) > 1;
+  };
+  const zoneOK = (a, x, y) => {
+    const h = a.h || 'low'; if (h === 'low') return true;
+    const ax = Math.abs(x) / R;
+    if (y > R * 0.12) return h === 'mid' && ax > 0.5;
+    if (y >= -R * 0.12) return h === 'mid' || ax > 0.55;
+    return true;
+  };
+  const ringPoint = tmax => {
+    const th = rnd() * TAU, dx = Math.cos(th), dy = Math.sin(th);
+    let lo = 0, hi = R * 1.2;
+    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (inside(dx * m, dy * m, 0.9)) lo = m; else hi = m; }
+    const t = 0.5 + rnd() * ((tmax || 1) - 0.5);
+    return [dx * lo * t, dy * lo * t];
+  };
+  const spot = a => {
+    for (let i = 0; i < 120; i++) {
+      const p = ringPoint(a.h === 'mid' ? 0.92 : 1);
+      if (clearOfCenter(p[0], p[1], a.w, a.h) && zoneOK(a, p[0], p[1]) && free(p[0], p[1], a.w)) return p;
+    }
+    return null;
+  };
+  const add = (id, x, y) => { const a = pack.assets[id]; out.push({ id, x, y, v: Math.floor(rnd() * 1000), w: a.w }); cnt[id] = (cnt[id] || 0) + 1; };
+  for (let i = 0; i < Math.round(T.decals * (opts.decalScale == null ? 1 : opts.decalScale)); i++) {
+    const pool = ids.filter(id => pack.assets[id].cat === 'decal' && pack.assets[id].tier <= tier);
+    const id = pool[Math.floor(rnd() * pool.length)];
+    for (let t = 0; t < 40; t++) {
+      const p = ringPoint();
+      if (clearOfCenter(p[0], p[1], pack.assets[id].w * 0.5)) { decals.push({ id, x: p[0], y: p[1], v: Math.floor(rnd() * 1000) }); break; }
+    }
+  }
+  let budget = Math.max(0, Math.round(T.budget * (opts.budgetScale == null ? 1 : opts.budgetScale)));
+  const maxW = opts.maxW == null ? 1e9 : opts.maxW;
+  let guard = 0;
+  while (budget > 0 && guard++ < 500) {
+    const pool = ids.filter(id => {
+      const a = pack.assets[id];
+      return a.cat !== 'decal' && a.cat !== 'landmark' && a.tier <= tier && a.cost <= budget && a.w <= maxW && (cnt[id] || 0) < (a.max || 3);
+    });
+    if (!pool.length) break;
+    let tot = 0; pool.forEach(id => tot += pack.assets[id].weight);
+    let pick = rnd() * tot, id = pool[0];
+    for (const q of pool) { pick -= pack.assets[q].weight; if (pick <= 0) { id = q; break; } }
+    const a = pack.assets[id], p = spot(a);
+    if (p) { add(id, p[0], p[1]); budget -= a.cost; } else { cnt[id] = 99; }
+  }
+  return { assets: out, decals, u };
+}
+
+function drawThemeGround(ctx, cx, cy, R, pack, border) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 180 * (60 * i + 30);
+    ctx[i ? 'lineTo' : 'moveTo'](cx + R * Math.cos(a), cy + R * Math.sin(a) * 0.58);
+  }
+  ctx.closePath();
+  ctx.fillStyle = pack.ground; ctx.fill();
+  ctx.lineWidth = Math.max(1.5, R * 0.03); ctx.strokeStyle = border || pack.border; ctx.stroke();
+}
+
+function drawThemeDecals(ctx, cx, cy, pack, pl, tm) {
+  pl.decals.forEach(d => pack.assets[d.id].draw(ctx, cx + d.x, cy + d.y, pl.u, d.v, tm || 0));
+}
+
+/* ===== S&S AXIS COASTER (2-HEX) =====
+ * Track flags:
+ *   0 = standard twin-rail steel track + cross-ties
+ *   1 = straight chain lift hill (catwalk + yellow safety handrail + lift trough)
+ *   2 = steep first drop & Axis flip/swing zone
+ *   3 = S-bend / airtime camelback / inversion swing zone
+ *   4 = magnetic brake run with service catwalks & yellow brake fins
+ */
+function buildAxisWaypoints() {
+  const W = [];
+  const add = (s, v, z, bank, flag = 0) => W.push([s, v, z, bank, flag]);
+  const PI = Math.PI;
+
+  // 0..2: Boarding Station (front-left)
+  add(-0.78,  0.44, 0.080,  0.00, 0);
+  add(-0.61,  0.44, 0.080,  0.00, 0);
+  add(-0.44,  0.44, 0.080,  0.00, 0);
+
+  // 3..7: Straight Chain Lift Hill with Catwalk & Handrail
+  add(-0.32,  0.38, 0.115,  0.00, 1);
+  add(-0.14,  0.22, 0.295,  0.00, 1);
+  add( 0.04,  0.05, 0.500,  0.00, 1);
+  add( 0.22, -0.12, 0.705,  0.00, 1);
+  add( 0.40, -0.28, 0.855,  0.00, 1);
+
+  // 8..12: Steep Drop & Initial Axis Flip/Swing Entry
+  add( 0.58, -0.34, 0.865,  0.14, 2);
+  add( 0.76, -0.26, 0.640,  0.34, 2);
+  add( 0.84, -0.02, 0.310,  0.48, 2);
+  add( 0.74,  0.22, 0.115,  0.26, 2);
+  add( 0.50,  0.32, 0.130, -0.24, 2);
+
+  // 13..18: S-Bend Transitions, Airtime Camelback & Axis Inversion Zone
+  add( 0.24,  0.22, 0.340, -0.58, 3);
+  add( 0.02,  0.04, 0.440, -0.25, 3);
+  add(-0.18, -0.14, 0.250,  0.54, 3);
+  add(-0.40, -0.28, 0.380,  0.32, 3);
+  add(-0.66, -0.34, 0.175, -0.46, 3);
+  add(-0.88, -0.18, 0.125, -0.68, 3);
+
+  // 19..25: Wide Perimeter Sweep, Figure-Eight Crossover & Magnetic Brake Run
+  add(-0.92,  0.10, 0.165, -0.42, 0);
+  add(-0.68,  0.16, 0.285,  0.22, 0);
+  add(-0.34,  0.04, 0.325,  0.44, 0);
+  add( 0.12, -0.14, 0.235,  0.56, 0);
+  add( 0.56, -0.04, 0.145,  0.48, 0);
+  add( 0.42,  0.34, 0.125,  0.22, 0);
+  add(-0.22,  0.42, 0.115,  0.08, 0);
+  add(-0.74,  0.36, 0.095,  0.02, 4);
+  add(-0.86,  0.42, 0.082,  0.00, 4);
+
+  return W;
+}
+
+const AXIS_ANCHORS = buildAxisWaypoints();
+
+function axLayout(R, mode) {
+  axLayout._c = axLayout._c || {};
+  const key = mode + '|' + R;
+  if (axLayout._c[key]) return axLayout._c[key];
+
+  const side = mode === 'side';
+  const N = 1140;
+  const A = side ? 1.44 * R : 1.02 * R;
+  const B = side ? 0.48 * R : 0.36 * R;
+  const zsc = 0.92 * Math.min(1.05, A / (1.44 * R) + 0.08);
+  const k = side ? 1.0 : 0.90;
+  const ax = side ? [1, 0] : [0.706, 0.709];
+  const lt = side ? [0, -1] : [0.706, -0.709];
+  const hexes = side ? [[-0.866 * R, 0], [0.866 * R, 0]] : [[-0.433 * R, -0.435 * R], [0.433 * R, 0.435 * R]];
+
+  const W = AXIS_ANCHORS, m = W.length, dense = [];
+  const getPt = idx => {
+    const baseIdx = ((idx % m) + m) % m;
+    return W[baseIdx];
+  };
+
+  for (let i = 0; i < m; i++) {
+    const p0 = getPt(i - 1), p1 = getPt(i), p2 = getPt(i + 1), p3 = getPt(i + 2);
+    const subSteps = 32;
+    for (let q = 0; q < subSteps; q++) {
+      const t = q / subSteps, t2 = t * t, t3 = t2 * t;
+      const cr = (v0, v1, v2, v3) => 0.5 * ((2 * v1) + (-v0 + v2) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 + (-v0 + 3 * v1 - 3 * v2 + v3) * t3);
+      const uVal = cr(p0[0], p1[0], p2[0], p3[0]) * A;
+      const vVal = -cr(p0[1], p1[1], p2[1], p3[1]) * B;
+      const zVal = Math.max(0.05, cr(p0[2], p1[2], p2[2], p3[2])) * zsc * R;
+      const bkVal = cr(p0[3], p1[3], p2[3], p3[3]);
+      dense.push({
+        gx: ax[0] * uVal + lt[0] * vVal,
+        gy: ax[1] * uVal + lt[1] * vVal,
+        z: zVal,
+        bk: bkVal,
+        flag: p1[4],
+        seg: i + t
+      });
+    }
+  }
+
+  const cum = [0];
+  for (let i = 1; i < dense.length; i++) {
+    cum.push(cum[i - 1] + Math.hypot(dense[i].gx - dense[i - 1].gx, dense[i].gy - dense[i - 1].gy, (dense[i].z - dense[i - 1].z) * 0.72));
+  }
+  const last = dense[dense.length - 1];
+  const Lt = cum[cum.length - 1] + Math.hypot(dense[0].gx - last.gx, dense[0].gy - last.gy, (dense[0].z - last.z) * 0.72);
+  dense.push({ gx: dense[0].gx, gy: dense[0].gy, z: dense[0].z, bk: dense[0].bk, flag: dense[0].flag, seg: m });
+  cum.push(Lt);
+
+  const g = [], z = [], bank = [], flagArr = [], segIdx = [], latG = [], airtime = [];
+  let j = 0;
+  for (let i = 0; i < N; i++) {
+    const d = (i / N) * Lt;
+    while (j < cum.length - 2 && cum[j + 1] < d) j++;
+    const t = (d - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+    const A0 = dense[j], A1 = dense[j + 1];
+    g.push([A0.gx + (A1.gx - A0.gx) * t, A0.gy + (A1.gy - A0.gy) * t]);
+    z.push(A0.z + (A1.z - A0.z) * t);
+    bank.push(A0.bk + (A1.bk - A0.bk) * t);
+    flagArr.push(A0.flag);
+    segIdx.push(A0.seg + (A1.seg - A0.seg) * t);
+  }
+
+  const n = [];
+  for (let i = 0; i < N; i++) {
+    const p = g[(i + N - 2) % N], q = g[(i + 2) % N];
+    let dx = q[0] - p[0], dy = q[1] - p[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) {
+      const pW = g[(i + N - 14) % N], qW = g[(i + 14) % N];
+      dx = qW[0] - pW[0]; dy = qW[1] - pW[1];
+    }
+    const mLen = Math.hypot(dx, dy) || 1;
+    n.push([-dy / mLen, dx / mLen]);
+  }
+
+  // Compute lateral curvature G and vertical airtime acceleration along spline
+  for (let i = 0; i < N; i++) {
+    const prevN = n[(i + N - 8) % N], nextN = n[(i + 8) % N];
+    const turnDelta = (nextN[0] * prevN[1] - nextN[1] * prevN[0]);
+    const bankDelta = (bank[(i + 8) % N] - bank[(i + N - 8) % N]);
+    latG.push(turnDelta * 3.8 + bankDelta * 1.45);
+
+    const dz1 = (z[(i + 6) % N] - z[i]) / (6 * (Lt / N));
+    const dz0 = (z[i] - z[(i + N - 6) % N]) / (6 * (Lt / N));
+    const d2z = (dz1 - dz0) / (6 * (Lt / N));
+    airtime.push(Math.max(-1.2, Math.min(1.2, -d2z * 18.0)));
+  }
+
+  return (axLayout._c[key] = { N, g, z, bank, n, latG, airtime, flagArr, segIdx, hexes, Lt, k, ds: Lt / N, lt, ax, A, B, zsc });
+}
+
+/* ===== PENDULUM AXIS PHYSICS FOR RIDER PODS =====
+ * Rider seat pods hang below a swivel axis arm beneath the bogie spine.
+ * - During station dwell and slow lift: magnetically damped / stabilized upright.
+ * - During steep drop, S-bends, airtime dips & inversion segments: lateral G-forces,
+ *   bank transitions, and airtime dips drive dynamic pendulum swing and full 360° flips,
+ *   with magnetic eddy-current damping settling the pod smoothly.
+ */
+function computePendulumState(L, idx, phaseNorm) {
+  const seg = L.segIdx[idx];
+  const flg = L.flagArr[idx];
+  const lg = L.latG[idx] || 0;
+  const air = L.airtime[idx] || 0;
+  const bk = L.bank[idx] || 0;
+
+  // Stay upright during station dwell, dispatch, and slow chain lift
+  const inStation = (seg >= 0 && seg < 2.55) || (flg === 4 && seg >= 25.5);
+  const inLift = flg === 1 || (seg >= 2.55 && seg < 7.5);
+  if (inStation || inLift) {
+    return {
+      swingAngle: bk * 0.12,
+      flipAngle: 0,
+      damped: inStation
+    };
+  }
+
+  // Dynamic lateral pendulum swing driven by lateral G and track banking
+  const rawSwing = lg * 0.85 + Math.sin(phaseNorm * Math.PI * 16 + idx * 0.08) * 0.14 * Math.min(1, Math.abs(lg) + 0.25);
+  // Magnetic damping tapers oscillations gently before brake entry
+  const brakeFactor = seg > 23.5 ? Math.max(0.15, (26.0 - seg) / 2.5) : 1.0;
+  const swingAngle = Math.max(-1.15, Math.min(1.15, rawSwing * brakeFactor));
+
+  // Full 360-degree flips/rotations triggered in high-G / airtime / inversion segments
+  let flipAngle = 0;
+  if (flg === 2) {
+    // Steep drop & axis flip entry
+    const t = Math.max(0, Math.min(1, (seg - 7.5) / 5.0));
+    flipAngle = t * Math.PI * 2;
+  } else if (flg === 3) {
+    // S-bend, airtime camelback & inversion 360° axis rotation
+    const t = Math.max(0, Math.min(1, (seg - 12.5) / 6.5));
+    flipAngle = Math.PI * 2 + t * Math.PI * 2 + air * 0.35;
+  } else if (seg > 19.0 && seg < 24.5) {
+    // Secondary airtime / transition roll
+    const t = Math.max(0, Math.min(1, (seg - 19.0) / 5.5));
+    flipAngle = Math.PI * 4 + t * Math.PI;
+  }
+
+  return {
+    swingAngle,
+    flipAngle,
+    damped: seg >= 24.5
+  };
+}
+
+function buildAxisCycleProfile() {
+  if (buildAxisCycleProfile._cache) return buildAxisCycleProfile._cache;
+  const L = axLayout(100, 'side');
+  const N = L.N;
+  const zMax = Math.max(...L.z);
+  const zMin = Math.min(...L.z);
+
+  let stCenter = 0, bestStDiff = 1e9;
+  for (let i = 0; i < N; i++) {
+    const d = Math.abs(L.segIdx[i] - 1.15);
+    if (d < bestStDiff) { bestStDiff = d; stCenter = i; }
+  }
+
+  const vArr = new Float64Array(N);
+  const stateArr = new Array(N);
+  const smoothstep = (e0, e1, x) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / ((e1 - e0) || 1)));
+    return t * t * (3 - 2 * t);
+  };
+
+  for (let u = 0; u < N; u++) {
+    const idx = (stCenter + u) % N;
+    const seg = L.segIdx[idx];
+    const flg = L.flagArr[idx];
+    const zNorm = (L.z[idx] - zMin) / ((zMax - zMin) || 1);
+
+    let spd = 1.0;
+    let label = 'Airtime & Swings';
+
+    if (seg >= 0.0 && seg < 2.75) {
+      const tOut = smoothstep(1.15, 2.75, seg);
+      spd = 0.20 + 0.15 * tOut;
+      label = 'Dispatching';
+    } else if (flg === 1 || (seg >= 2.75 && seg < 7.6)) {
+      spd = 0.30;
+      label = 'Chain Lift';
+    } else if (flg === 2 || (seg >= 7.6 && seg < 12.5)) {
+      const tDive = smoothstep(7.6, 11.2, seg);
+      spd = 0.65 + 0.75 * (tDive * tDive);
+      label = 'Axis Flip / Swing!';
+    } else if (flg === 4 || seg >= 25.4) {
+      const rem = seg >= 25.4 ? (27.8 - seg) / 2.4 : (1.15 - seg) / 2.4;
+      const tBrake = Math.max(0, Math.min(1, rem));
+      spd = 0.16 + 0.72 * (tBrake * tBrake);
+      label = 'Magnetic Brakes';
+    } else {
+      spd = 1.02 + 0.34 * (1 - zNorm);
+      label = 'Airtime & Swings';
+    }
+
+    vArr[u] = Math.max(0.15, spd);
+    stateArr[u] = label;
+  }
+
+  const rawT = new Float64Array(N + 1);
+  for (let u = 0; u < N; u++) {
+    rawT[u + 1] = rawT[u] + (1 / N) / vArr[u];
+  }
+  const motionScale = 12.2 / rawT[N];
+  for (let u = 0; u <= N; u++) rawT[u] *= motionScale;
+
+  const dwellSec = 2.4;
+  const totalSec = dwellSec + rawT[N];
+
+  return (buildAxisCycleProfile._cache = { N, stCenter, rawT, stateArr, dwellSec, totalSec });
+}
+
+function sampleAxisCycle(cycleSec) {
+  const C = buildAxisCycleProfile();
+  const t = ((cycleSec % C.totalSec) + C.totalSec) % C.totalSec;
+  if (t < C.dwellSec) {
+    return { phase: C.stCenter / C.N, state: 'Boarded / Dwell' };
+  }
+  const tm = t - C.dwellSec;
+  let lo = 0, hi = C.N;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (C.rawT[mid] <= tm) lo = mid;
+    else hi = mid;
+  }
+  const span = (C.rawT[lo + 1] - C.rawT[lo]) || 1;
+  const frac = (tm - C.rawT[lo]) / span;
+  const uPos = (lo + frac) % C.N;
+  const idx = (C.stCenter + uPos) % C.N;
+  return { phase: idx / C.N, state: C.stateArr[lo] };
+}
+
+/* ===== S&S AXIS RENDERER ===== */
+function axDraw(ctx, cx, cy, R, op, mode) {
+  const railCol = op.accent || '#0ea5e9';
+  const supCol  = op.support || '#f97316';
+  const fl      = op.flip ? -1 : 1;
+  const pFrac   = typeof op.phase === 'number' ? op.phase : 0;
+  const L       = axLayout(R, mode), N = L.N, k = L.k, Rk = R * k;
+  const hw      = R * 0.0155 * k; // Twin-rail half gauge
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const line = (a, b, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const poly = (pts, fill, stroke, lw) => {
+    ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = fill; ctx.lineWidth = 0.55; ctx.stroke(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || R * 0.0055; ctx.stroke(); }
+  };
+  const P = i => { i = (i + N) % N; return [L.g[i][0], L.g[i][1] - L.z[i]]; };
+
+  const ED = [];
+  for (let i = 0; i < N; i++) {
+    const p = P(i), n = L.n[i], b = L.bank[i], cb = Math.cos(b), sb = Math.sin(b);
+    const lx = n[0] * cb, ly = n[1] * cb - sb;
+    const dx = n[0] * sb, dy = n[1] * sb + cb;
+    const R1 = [p[0] + lx * hw, p[1] + ly * hw];
+    const R2 = [p[0] - lx * hw, p[1] - ly * hw];
+    ED.push({ p, R1, R2, lx, ly, dx, dy });
+  }
+
+  // 1. Soft Ground Shadow
+  ctx.save();
+  ctx.translate(fl * R * 0.042, R * 0.030);
+  ctx.beginPath();
+  L.g.forEach((p, i) => { const z = L.z[i], x = p[0] + fl * z * 0.28, y = p[1] + z * 0.14; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(12, 20, 32, 0.18)';
+  ctx.lineWidth = R * 0.044 * k;
+  ctx.stroke();
+  ctx.restore();
+
+  const items = [];
+  const railDark  = shade(railCol, -0.42);
+  const railMid   = railCol;
+  const railLight = shade(railCol, 0.34);
+  const supHi     = shade(supCol, 0.28);
+  const supMid    = supCol;
+  const supDark   = shade(supCol, -0.36);
+
+  const drawTubularColumn = (foot, topPt, rBase, rTop) => {
+    // Concrete footing pad & shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(foot[0] + R * 0.008 * k, foot[1] + R * 0.005 * k, rBase * 1.9, rBase * 0.85, 0, 0, 7);
+    ctx.fill();
+    const fw = rBase * 1.5, fh = rBase * 0.68, fz = R * 0.010 * k;
+    poly([
+      [foot[0] - fw, foot[1]],
+      [foot[0], foot[1] + fh],
+      [foot[0] + fw, foot[1]],
+      [foot[0] + fw, foot[1] - fz],
+      [foot[0], foot[1] + fh - fz],
+      [foot[0] - fw, foot[1] - fz]
+    ], '#94a3b8');
+    poly([
+      [foot[0] - fw, foot[1] - fz],
+      [foot[0], foot[1] + fh - fz],
+      [foot[0] + fw, foot[1] - fz],
+      [foot[0], foot[1] - fh - fz]
+    ], '#cbd5e1', '#64748b', R * 0.003 * k);
+
+    const dx = topPt[0] - foot[0], dy = topPt[1] - foot[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const px = -dy / len, py = dx / len;
+    const f0 = [foot[0], foot[1] - R * 0.009 * k];
+
+    poly([
+      [f0[0] - px * rBase, f0[1] - py * rBase],
+      [f0[0] + px * rBase, f0[1] + py * rBase],
+      [topPt[0] + px * rTop, topPt[1] + py * rTop],
+      [topPt[0] - px * rTop, topPt[1] - py * rTop]
+    ], '#cbd5e1');
+    line([f0[0] + px * rBase * 0.6, f0[1] + py * rBase * 0.6], [topPt[0] + px * rTop * 0.6, topPt[1] + py * rTop * 0.6], '#64748b', rTop * 0.7);
+    line([f0[0] - px * rBase * 0.4, f0[1] - py * rBase * 0.4], [topPt[0] - px * rTop * 0.4, topPt[1] - py * rTop * 0.4], '#f8fafc', rTop * 0.62);
+  };
+
+  // 2. Tubular Steel Columns supporting Twin-Rail Track
+  let acc = 0;
+  for (let i = 0; i < N; i++) {
+    acc += L.ds;
+    const flg = L.flagArr[i];
+    const zi = L.z[i];
+    const sp = (flg === 1 ? R * 0.17 : zi > R * 0.35 ? R * 0.21 : R * 0.24) * k;
+    if (acc < sp || zi < R * 0.075) continue;
+    acc = 0;
+
+    const gPt = L.g[i], nVec = L.n[i], pPt = P(i);
+    const key = gPt[1] + zi * 0.05 - 0.004;
+    items.push({ k: key, f: () => {
+      const foot = [gPt[0] + nVec[0] * R * 0.012 * k, gPt[1] + nVec[1] * R * 0.012 * k];
+      const rBase = R * (zi > R * 0.45 ? 0.0145 : 0.012) * k;
+      drawTubularColumn(foot, pPt, rBase, rBase * 0.74);
+    }});
+  }
+
+  // 3. Twin-Rail Steel Track with Cross-Ties, Lift Catwalk & Brakes
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N, ei = ED[i], ej = ED[j];
+    const flg = L.flagArr[i];
+    const key = L.g[i][1] + L.z[i] * 0.05;
+
+    items.push({ k: key, f: () => {
+      // Cross-ties spanning between the two steel running rails
+      if (i % 2 === 0) {
+        line(ei.R1, ei.R2, '#334155', R * 0.0048 * k);
+        line(ei.R1, ei.R2, '#94a3b8', R * 0.0022 * k);
+      }
+
+      // Twin tubular steel running rails
+      line(ei.R1, ej.R1, railDark,  R * 0.0068 * k);
+      line(ei.R2, ej.R2, railDark,  R * 0.0068 * k);
+      line(ei.R1, ej.R1, railMid,   R * 0.0048 * k);
+      line(ei.R2, ej.R2, railMid,   R * 0.0048 * k);
+      line(ei.R1, ej.R1, railLight, R * 0.0020 * k);
+      line(ei.R2, ej.R2, railLight, R * 0.0020 * k);
+
+      // Chain lift hill: central chain trough + catwalk + yellow safety handrail
+      if (flg === 1) {
+        line(ei.p, ej.p, '#1e293b', R * 0.0046 * k);
+        const cw1 = [ei.R2[0] - ei.lx * hw * 1.25, ei.R2[1] - ei.ly * hw * 1.25];
+        const cw2 = [ej.R2[0] - ej.lx * hw * 1.25, ej.R2[1] - ej.ly * hw * 1.25];
+        line(cw1, cw2, '#475569', R * 0.010 * k);
+        if (i % 2 === 0) {
+          line(ei.R2, cw1, '#64748b', R * 0.0038 * k);
+          line(cw1, [cw1[0], cw1[1] - R * 0.017 * k], '#facc15', R * 0.0025 * k);
+        }
+        line([cw1[0], cw1[1] - R * 0.017 * k], [cw2[0], cw2[1] - R * 0.017 * k], '#facc15', R * 0.0028 * k);
+      }
+
+      // Magnetic brake run with service catwalks & yellow brake fins
+      if (flg === 4) {
+        const cwL1 = [ei.R1[0] + ei.lx * hw * 1.15, ei.R1[1] + ei.ly * hw * 1.15];
+        const cwL2 = [ej.R1[0] + ei.lx * hw * 1.15, ej.R1[1] + ej.ly * hw * 1.15];
+        const cwR1 = [ei.R2[0] - ei.lx * hw * 1.15, ei.R2[1] - ei.ly * hw * 1.15];
+        const cwR2 = [ej.R2[0] - ei.lx * hw * 1.15, ej.R2[1] - ej.ly * hw * 1.15];
+        line(cwL1, cwL2, '#475569', R * 0.0085 * k);
+        line(cwR1, cwR2, '#475569', R * 0.0085 * k);
+        if (i % 2 === 0) {
+          line(ei.p, ej.p, '#facc15', R * 0.0064 * k);
+        }
+      }
+    }});
+  }
+
+  // 4. Boarding Station (front-left)
+  let stI0 = 0, stI1 = Math.round(0.055 * N);
+  for (let i = 0; i < N; i++) {
+    if (Math.abs(L.segIdx[i] - 0.15) < 0.08) stI0 = i;
+    if (Math.abs(L.segIdx[i] - 1.95) < 0.08) stI1 = i;
+  }
+  const b = L.lt, g0 = L.g[stI0], g1 = L.g[stI1];
+  const stMaxY = Math.max(g0[1], g1[1]), stMinY = Math.min(g0[1], g1[1]);
+  const pf = (gx, off, up) => [gx[0] + b[0] * off, gx[1] + b[1] * off - up];
+  const wBack = Rk * 0.082, wFront = -Rk * 0.084;
+  const zDeck = Rk * 0.022, zEave = Rk * 0.128, zPeak = Rk * 0.166;
+
+  items.push({ k: stMinY - Rk * 0.08, f: () => {
+    const dB0 = pf(g0, wBack, zDeck), dB1 = pf(g1, wBack, zDeck);
+    const dF1 = pf(g1, wFront, zDeck), dF0 = pf(g0, wFront, zDeck);
+    poly([dF0, dF1, [dF1[0], dF1[1] + zDeck], [dF0[0], dF0[1] + zDeck]], '#334155');
+    poly([dB0, dB1, dF1, dF0], '#e2e8f0', '#64748b', Rk * 0.006);
+    [0.08, 0.5, 0.92].forEach(t => {
+      const gx = [g0[0] + (g1[0] - g0[0]) * t, g0[1] + (g1[1] - g0[1]) * t];
+      line(pf(gx, wBack * 0.9, zDeck), pf(gx, wBack * 0.9, zEave), '#94a3b8', Rk * 0.011);
+    });
+  }});
+
+  items.push({ k: stMaxY + Rk * 0.25, f: () => {
+    [0.08, 0.5, 0.92].forEach(t => {
+      const gx = [g0[0] + (g1[0] - g0[0]) * t, g0[1] + (g1[1] - g0[1]) * t];
+      line(pf(gx, wFront * 0.9, zDeck), pf(gx, wFront * 0.9, zEave), '#cbd5e1', Rk * 0.011);
+    });
+    const rB0 = pf(g0, wBack * 1.05, zEave),  rB1 = pf(g1, wBack * 1.05, zEave);
+    const rF0 = pf(g0, wFront * 1.05, zEave), rF1 = pf(g1, wFront * 1.05, zEave);
+    const rM0 = pf(g0, 0, zPeak),             rM1 = pf(g1, 0, zPeak);
+
+    poly([rB0, rB1, rM1, rM0], '#cbd5e1', '#64748b', Rk * 0.006);
+    poly([rB0, rF0, rM0], '#64748b');
+    poly([rB1, rF1, rM1], '#94a3b8');
+    poly([rM0, rM1, rF1, rF0], '#f8fafc', '#64748b', Rk * 0.007);
+    line(rF0, rF1, railCol, Rk * 0.011);
+    line(rM0, rM1, railCol, Rk * 0.009);
+  }});
+
+  // 5. Single 5-Car S&S Axis Train with Pendulum / Swivel Rider Pods
+  const drawAxisCar = (i, isLead, cIdx) => {
+    const idx = ((i % N) + N) % N;
+    const p = P(idx), pn = P(idx + 2), pp = P(idx - 2);
+    let tx = pn[0] - pp[0], ty = pn[1] - pp[1];
+    const m = Math.hypot(tx, ty) || 1; tx /= m; ty /= m;
+    const ei = ED[idx];
+    const pend = computePendulumState(L, idx, pFrac);
+
+    // Track-riding bogie chassis directly above/on twin rails
+    const c = [p[0] - ei.dx * Rk * 0.005, p[1] - ei.dy * Rk * 0.005];
+    const lx = Rk * 0.022, wy = Rk * 0.036;
+    const q = (a, bb, dz) => [
+      c[0] + tx * a + ei.lx * bb - ei.dx * dz,
+      c[1] + ty * a + ei.ly * bb - ei.dy * dz
+    ];
+
+    // Effective lateral + flip deflection of suspended rider pods below swivel axis
+    const effSwing = pend.swingAngle + Math.sin(pend.flipAngle) * 0.65;
+    const podDrop = Rk * (0.022 * Math.cos(pend.flipAngle));
+    const podLatShift = wy * 0.72 * Math.sin(effSwing);
+
+    items.push({ k: L.g[idx][1] + L.z[idx] * 0.05 + 0.020, f: () => {
+      // Bogie chassis & nose cone
+      poly([
+        q(-lx * 0.9, -wy * 0.45, 0),
+        q( lx * (isLead ? 1.4 : 0.9), -wy * (isLead ? 0.14 : 0.42), 0),
+        q( lx * (isLead ? 1.4 : 0.9),  wy * (isLead ? 0.14 : 0.42), 0),
+        q(-lx * 0.9,  wy * 0.45, 0)
+      ], '#1e293b', '#0f172a', Rk * 0.003);
+
+      if (isLead) {
+        poly([
+          q(lx * 0.35, -wy * 0.32, Rk * 0.003),
+          q(lx * 1.42, -wy * 0.10, Rk * 0.003),
+          q(lx * 1.42,  wy * 0.10, Rk * 0.003),
+          q(lx * 0.35,  wy * 0.32, Rk * 0.003)
+        ], supMid);
+      }
+
+      // Swivel / pendulum axis cross-arm & paired left/right rider pods
+      const axisCenter = q(-lx * 0.1, 0, -Rk * 0.004);
+      [-1, 1].forEach(sideSign => {
+        const anchorPt = q(-lx * 0.1, sideSign * wy * 0.65, -Rk * 0.004);
+        const podCenter = [
+          anchorPt[0] + ei.lx * podLatShift - ei.dx * podDrop,
+          anchorPt[1] + ei.ly * podLatShift - ei.dy * podDrop
+        ];
+
+        // Swivel arm connecting bogie axis to hanging rider pod
+        line(axisCenter, podCenter, pend.damped ? '#38bdf8' : '#cbd5e1', Rk * 0.0055);
+
+        // Paired rider seat pod & two riders per side
+        const podHalf = Rk * 0.014;
+        poly([
+          [podCenter[0] - tx * podHalf - ei.lx * podHalf * 0.8, podCenter[1] - ty * podHalf - ei.ly * podHalf * 0.8],
+          [podCenter[0] + tx * podHalf - ei.lx * podHalf * 0.8, podCenter[1] + ty * podHalf - ei.ly * podHalf * 0.8],
+          [podCenter[0] + tx * podHalf + ei.lx * podHalf * 0.8, podCenter[1] + ty * podHalf + ei.ly * podHalf * 0.8],
+          [podCenter[0] - tx * podHalf + ei.lx * podHalf * 0.8, podCenter[1] - ty * podHalf + ei.ly * podHalf * 0.8]
+        ], cIdx % 2 === 0 ? supMid : supHi, '#0f172a', Rk * 0.0025);
+
+        [-0.35, 0.35].forEach((offsetT, rIdx) => {
+          const rx = podCenter[0] + tx * offsetT * Rk * 0.016 - ei.dx * Rk * 0.008;
+          const ry = podCenter[1] + ty * offsetT * Rk * 0.016 - ei.dy * Rk * 0.008;
+          ctx.fillStyle = ['#ef4444', '#38bdf8', '#facc15', '#22c55e'][(idx + cIdx + rIdx) % 4];
+          ctx.beginPath(); ctx.arc(rx, ry, Rk * 0.0065, 0, 7); ctx.fill();
+          ctx.fillStyle = '#fde4c8';
+          ctx.beginPath(); ctx.arc(rx - ei.dx * Rk * 0.005, ry - ei.dy * Rk * 0.005, Rk * 0.0052, 0, 7); ctx.fill();
+        });
+      });
+    }});
+  };
+
+  const sp = Math.round(Rk * 0.052 / L.ds);
+  const headIdx = Math.round((((pFrac % 1) + 1) % 1) * N) % N;
+  for (let cIdx = 0; cIdx < 5; cIdx++) drawAxisCar(headIdx - cIdx * sp, cIdx === 0, cIdx);
+
+  items.sort((a, b) => a.k - b.k).forEach(it => it.f());
+  ctx.restore();
+}
+
+function axisCoasterSprite(R, mode, dir, accent, support, pFrac, scale) {
+  axisCoasterSprite._c = axisCoasterSprite._c || {};
+  const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio > 1) ? devicePixelRatio : 1;
+  const sc = scale || Math.max(2.5, Math.min(3.5, dpr * 2.0));
+  const sup = support || '#f97316';
+  const pQuant = Math.round((((pFrac || 0) % 1) + 1) % 1 * 1000);
+  const key = [mode, dir, R, accent, sup, pQuant, sc].join('|');
+  if (axisCoasterSprite._c[key]) return axisCoasterSprite._c[key];
+
+  const side = mode === 'side';
+  const W = Math.ceil((side ? 3.65 : 2.75) * R);
+  const H = Math.ceil((side ? 2.60 : 3.25) * R);
+  const oy = (side ? 1.90 : 2.20) * R;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(W * sc);
+  cv.height = Math.ceil(H * sc);
+  const g = cv.getContext('2d');
+  g.scale(sc, sc);
+  g.save();
+  g.translate(W / 2, oy);
+  if (dir === 'NE-SW') g.scale(-1, 1);
+  axDraw(g, 0, 0, R, { accent, support: sup, flip: dir === 'NE-SW', phase: pQuant / 1000 }, mode);
+  g.restore();
+
+  const keys = Object.keys(axisCoasterSprite._c);
+  if (keys.length > 180) delete axisCoasterSprite._c[keys[0]];
+  return (axisCoasterSprite._c[key] = { canvas: cv, ox: W / 2, oy, w: W, h: H });
+}
+
+function drawAxisCoasterSide(ctx, cx, cy, R, o) {
+  o = o || {};
+  const s = axisCoasterSprite(R, 'side', 'NW-SE', o.accent || '#0ea5e9', o.support || '#f97316', o.phase || 0, o.scale);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(s.canvas, cx - s.ox, cy - s.oy, s.w, s.h);
+  ctx.restore();
+}
+
+function drawAxisCoasterDiag(ctx, cx, cy, R, o) {
+  o = o || {};
+  const d = o.dir === 'NE-SW' ? 'NE-SW' : 'NW-SE';
+  const s = axisCoasterSprite(R, 'diag', d, o.accent || '#0ea5e9', o.support || '#f97316', o.phase || 0, o.scale);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(s.canvas, cx - s.ox, cy - s.oy, s.w, s.h);
+  ctx.restore();
+}
+
+function axisCoasterFootprint(R, mode, dir) {
+  const L = axLayout(R, mode), m = dir === 'NE-SW' ? -1 : 1, c = [];
+  for (let i = 0; i < L.N; i += 5) c.push({ x: L.g[i][0] * m, y: L.g[i][1], r: R * 0.11 * L.k });
+  return { tiles: L.hexes.map(h => [h[0] * m, h[1]]), circles: c };
+}
+
+      return { side: drawAxisCoasterSide, diag: drawAxisCoasterDiag, sample: sampleAxisCycle };
+    })(),
     mine_train: (() => {
 
 
@@ -11900,6 +12989,687 @@ function drawRiverCruiseLive(ctx,cx,cy,R,kind,o){o=o||{};kind=kind==='down'?'dow
     })(),
   };
   const legendary = {
+    legendary_giga: (() => {
+
+
+/* ===== B&M GIGA COASTER (three hex tiles, animated train) =====
+ * Canonical layout (u along the three-tile line, v toward the viewer): U-turn and station at the west end on the back lane, tall straight
+ * lift, a huge first drop, one big airtime hill, a descending 1.5-turn helix on the east tile that turns the train round, then a long run
+ * of airtime hills back west on the front lane into a final U-turn and the brakes. The other footprints bend or rotate this layout.
+ * kinds: line, diag, up, down  (+ '-m' = mirrored). */
+const GG_ACCENT='#1f5fd6',GG_SUPPORT='#f1f3f6',GG_TRAIN='#e5e9f2';
+function ggShade(h,a){const n=parseInt(h.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255,f=v=>Math.max(0,Math.min(255,Math.round(a>=0?v+(255-v)*a:v*(1+a))));return'#'+((1<<24)+(f(r)<<16)+(f(g)<<8)+f(b)).toString(16).slice(1);}
+const GG_TH=Math.PI/3,GG_CARS=4,GG_SPC=0.085;
+function ggHills(C,u0,u1,v,hs,z0,n){const m=hs.length;for(let k=0;k<m;k++)for(let q=1;q<=n;q++){const t=q/n,a=u0+(u1-u0)*(k+t)/m,z=z0+hs[k]*(1-Math.cos(2*Math.PI*t))/2;C.push([a,v(a),z,0]);}}
+function ggControl(){let uEnd=0;const C=[],T={};const add=(u,v,z,b,tag)=>{C.push([u,v,z,b||0]);if(tag)T[tag]=C.length-1;};
+  /* station on the back lane (heading east), then a long straight chain lift */
+  add(-1.78,-0.45,0.06,0,'stA');add(-1.55,-0.45,0.06);add(-1.34,-0.45,0.06,0,'stB');
+  /* lift + crest + near-vertical drop + pull-out, integrated as a smooth pitch profile */
+  {let u=-1.25,z=0.09,th=0;const D=Math.PI/180,a1=45*D,dn=-84*D,r0=0.40,rc=0.30,rp=0.38,ds=0.03;
+   const push=tag=>add(u,-0.45,z,0,tag);push('lift0');
+   const arc=(r,th1)=>{const n=Math.max(2,Math.ceil(Math.abs(th1-th)*r/ds));const d=(th1-th)/n;for(let k=0;k<n;k++){const m=th+d/2;u+=Math.cos(m)*r*Math.abs(d);z+=Math.sin(m)*r*Math.abs(d);th+=d;push();}};
+   const line=(len)=>{const n=Math.max(1,Math.ceil(len/ds)),d=len/n;for(let k=0;k<n;k++){u+=Math.cos(th)*d;z+=Math.sin(th)*d;push();}};
+   arc(r0,a1);
+   /* straight lift until the crest arc will top out at z=1.02 */
+   const rise=rc*(1-Math.cos(a1));const L=Math.max(0.1,(1.02-rise-z)/Math.sin(a1));line(L);T.lift1=C.length-1;
+   arc(rc,0);T.crest=C.length-1;arc(rc,dn);
+   /* vertical-ish run until the pull-out arc lands exactly on z=0.09 */
+   const V=Math.max(0.05,(z-0.09-rp*(1-Math.cos(-dn)))/Math.sin(-dn));line(V);
+   arc(rp,0);T.dropEnd=C.length-1;uEnd=u;}
+  /* wide, smooth, banked sweep round the east end (no helix) */
+  for(let k=1;k<=36;k++){const t=k/36,th=(-90+180*t)*Math.PI/180;C.push([uEnd+1.30*Math.cos(th),0.45*Math.sin(th),0.11+0.40*Math.pow(Math.sin(Math.PI*t),1.7),Math.sin(Math.PI*t)*42]);if(k===1)T.helix0=C.length-1;}
+  T.helix1=C.length-1;
+  /* return run: long, low, rolling hills back down the front lane */
+  T.ret0=C.length-1;
+  ggHills(C,uEnd,-1.25,u=>0.45-0.07*Math.sin((uEnd-u)*2*Math.PI/(uEnd+1.25)),[0.44,0.28],0.12,30);T.ret1=C.length-1;
+  add(-1.42,0.45,0.06);add(-1.62,0.45,0.06,0,'brakeA');
+  /* final U-turn round the west end into the station */
+  add(-1.88,0.43,0.06,0,'fturn0');add(-2.19,0.30,0.06);add(-2.31,0.0,0.06);add(-2.19,-0.30,0.06);add(-1.88,-0.45,0.06,0,'fturn1');
+  return{pts:C,tags:T};}
+function ggSpline(P){const n=P.length,out=[],S=12,d3=(a,b)=>Math.sqrt(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))||1e-3;
+  for(let i=0;i<n;i++){const p1=P[i],un=p=>{const q=p.slice();q[3]+=360*Math.round((p1[3]-p[3])/360);return q;},p0=un(P[(i-1+n)%n]),p2=un(P[(i+1)%n]),p3=un(P[(i+2)%n]),t0=0,t1=t0+d3(p0,p1),t2=t1+d3(p1,p2),t3=t2+d3(p2,p3);
+    for(let k=0;k<S;k++){const t=t1+(t2-t1)*k/S,lp=(a,b,ta,tb)=>a.map((v,q)=>v*(tb-t)/(tb-ta)+b[q]*(t-ta)/(tb-ta));
+      const A1=lp(p0,p1,t0,t1),A2=lp(p1,p2,t1,t2),A3=lp(p2,p3,t2,t3),B1=lp(A1,A2,t0,t2),B2=lp(A2,A3,t1,t3);out.push({p:lp(B1,B2,t1,t2),ci:i+k/S});}}
+  return out;}
+function ggLayout(kind){ggLayout._c=ggLayout._c||{};if(ggLayout._c[kind])return ggLayout._c[kind];
+  const shape=kind.split('-')[0],mir=/-m$/.test(kind),th=shape==='diag'?GG_TH:0,c=Math.cos(th),s=Math.sin(th),beta=shape==='up'?-GG_TH:shape==='down'?GG_TH:0;
+  const mapV=(a,b)=>{const x=a*c-b*s,y=a*s+b*c;return[mir?-x:x,y];};
+  const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  let {pts,tags}=ggControl();
+  if(beta)pts=pts.map((p,ii)=>{const a=beta*sm((p[0]-0.35)/1.1),ca=Math.cos(a),sa=Math.sin(a);return[p[0]*ca-p[1]*sa,p[0]*sa+p[1]*ca,p[2],p[3]];});
+  const raw=ggSpline(pts),M=raw.length,Lc=[0];for(let i=1;i<=M;i++){const a=raw[i-1].p,b=raw[i%M].p;Lc.push(Lc[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));}
+  const tot=Lc[M],step=0.011,N=Math.round(tot/step),ds=tot/N,S=[];let j=0;
+  for(let m=0;m<N;m++){const sl=m/N*tot;while(Lc[j+1]<sl)j++;const f=(sl-Lc[j])/(Lc[j+1]-Lc[j]||1),a=raw[j],b=raw[(j+1)%M];let cb=b.ci;if(cb<a.ci)cb+=pts.length;S.push({p:a.p.map((v,q)=>v+(b.p[q]-v)*f),ci:a.ci+(cb-a.ci)*f});}
+  const Q=S.map(x=>x.p),T3=[],L0=[];let prev=null;
+  for(let i=0;i<N;i++){const a=Q[(i-1+N)%N],b=Q[(i+1)%N];let t=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];const m=Math.hypot(...t)||1;t=t.map(v=>v/m);T3.push(t);
+    const hh=Math.hypot(t[0],t[1]);let l=hh>0.05?[-t[1]/hh,t[0]/hh]:(prev||[0,1]);if(prev&&l[0]*prev[0]+l[1]*prev[1]<0)l=[-l[0],-l[1]];prev=l;L0.push(l);}
+  const out=[];
+  for(let i=0;i<N;i++){const t=T3[i],t2=T3[(i+2)%N],t0=T3[(i-2+N)%N];const hh=Math.hypot(t[0],t[1]),h0=Math.hypot(t0[0],t0[1]),h2=Math.hypot(t2[0],t2[1]);
+    let kap=0;if(hh>0.5&&h0>0.5&&h2>0.5){const a0=Math.atan2(t0[1],t0[0]),a2=Math.atan2(t2[1],t2[0]);let da=a2-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;kap=da/(4*ds);}
+    const base=Q[i][3]*Math.PI/180,sg=Math.cos(base)>=0?1:-1,auto=-sg*Math.max(-0.95,Math.min(0.95,kap*0.2))*hh,bank=base+auto;
+    const l0=[L0[i][0],L0[i][1],0],n0=[t[1]*l0[2]-t[2]*l0[1],t[2]*l0[0]-t[0]*l0[2],t[0]*l0[1]-t[1]*l0[0]];
+    const cb=Math.cos(bank),sb=Math.sin(bank),Lv=[l0[0]*cb+n0[0]*sb,l0[1]*cb+n0[1]*sb,l0[2]*cb+n0[2]*sb],Nv=[n0[0]*cb-l0[0]*sb,n0[1]*cb-l0[1]*sb,n0[2]*cb-l0[2]*sb];
+    const w=mapV(Q[i][0],Q[i][1]),lw=mapV(Lv[0],Lv[1]),nw=mapV(Nv[0],Nv[1]),tw=mapV(t[0],t[1]);
+    out.push({X:w[0],Y:w[1],Z:Q[i][2],u:Q[i][0],v:Q[i][1],L:[lw[0],lw[1],Lv[2]],N:[nw[0],nw[1],Nv[2]],T:[tw[0],tw[1],t[2]],ci:S[i].ci,slope:Math.abs(t[2])});}
+  const idx=ci=>{let bi=0,bd=1e9;out.forEach((o,i)=>{const d=Math.abs(o.ci-ci);if(d<bd){bd=d;bi=i;}});return bi;};
+  const tg={};Object.keys(tags).forEach(k=>tg[k]=idx(tags[k]));
+  const cC=shape==='up'?[0.866,-1.5]:shape==='down'?[0.866,1.5]:[1.732,0],hexes=[[-1.732,0],[0,0],cC];
+  return ggLayout._c[kind]={N,ds,S:out,tg,th,mir,kind,hexes:hexes.map(h=>mapV(h[0],h[1])),mapV};}
+/* ---- ride cycle: speed profile along the circuit, head = float sample index of the lead car ---- */
+function ggCycle(kind){kind=kind||'line';ggCycle._c=ggCycle._c||{};if(ggCycle._c[kind])return ggCycle._c[kind];const L=ggLayout(kind),N=L.N,ds=L.ds,S=L.S,tg=L.tg;
+  let stop=tg.stB;for(let i=tg.stA;i<N;i++)if(S[i].u>=-1.36){stop=i;break;}
+  const O=j=>(stop+j)%N,jc=(tg.crest-stop+N)%N,zc=S[O(jc)].Z,vl=0.36,vc=0.26,g=2.4,vs=0.10,ab=0.9,aa=0.45;
+  const v=new Array(N);
+  for(let j=0;j<N;j++){const o=S[O(j)];let sp;
+    if(j<jc)sp=Math.min(vl,Math.sqrt(2*aa*(j+1)*ds+0.0025));
+    else{const fr=(j-jc)/(N-jc),Eh=Math.max(0,vc*vc+2*g*(zc-o.Z)*(1-0.40*fr));sp=Math.max(Math.sqrt(Eh),0.40);}
+    sp=Math.min(sp,Math.sqrt(vs*vs+2*ab*(N-j)*ds));v[j]=Math.max(0.05,sp);}
+  const tm=[0];for(let j=0;j<N;j++)tm.push(tm[j]+ds/((v[j]+v[(j+1)%N])*0.5));
+  const dwell=3.2,total=tm[N]+dwell;
+  const names=[[0,tg.lift0,'Departing'],[tg.lift0,tg.crest,'Chain lift hill'],[tg.crest,tg.dropEnd,'First drop'],[tg.dropEnd,tg.helix0,'Speed hill'],[tg.helix0,tg.helix1,'Sweeping turnaround'],[tg.helix1,tg.ret1,'Rolling hills'],[tg.ret1,tg.fturn0,'Brake run'],[tg.fturn0,N,'Final turn into the station']];
+  const stateAt=i=>{const ii=(i+N)%N;for(const[a,b,n] of names)if(ii>=a&&ii<b)return n;return'Final turn into the station';};
+  return ggCycle._c[kind]={N,stop,total,dwell,tm,stateAt};}
+function ggSample(time,kind){const C=ggCycle(kind),t=((time%C.total)+C.total)%C.total;if(t<C.dwell)return{head:C.stop,state:'Boarding'};
+  const tt=t-C.dwell;let lo=0,hi=C.N;while(lo<hi-1){const m=(lo+hi)>>1;if(C.tm[m]<=tt)lo=m;else hi=m;}const f=(tt-C.tm[lo])/((C.tm[lo+1]-C.tm[lo])||1),head=(C.stop+lo+f)%C.N;
+  return{head,state:C.stateAt(Math.floor(head))};}
+
+/* static layer (track, supports, station) cached as a depth-sorted item list; the train is merged in per frame */
+function ggBuild(R,kind,o){ggBuild._c=ggBuild._c||{};const key=[kind,R,o.accent,o.support].join('|');if(ggBuild._c[key])return ggBuild._c[key];
+  const accent=o.accent,sup=o.support,L=ggLayout(kind),N=L.N,S=L.S,hw=0.0175,thk=0.012,sc=(X,Y,Z)=>[X*R,(0.58*Y-Z)*R];
+  const ctx0=null;const items=[];
+  const line=(c,a,b,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();};
+  const poly=(c,pts,fill,stroke,lw)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();if(fill){c.fillStyle=fill;c.fill();c.strokeStyle=fill;c.lineWidth=0.7;c.stroke();}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||R*0.006;c.stroke();}};
+  const P=i=>{const q=S[(i+N)%N];return sc(q.X,q.Y,q.Z);};
+  const ED=S.map(q=>{const c=sc(q.X,q.Y,q.Z),Lx=q.L,Nn=q.N,e=(s,w)=>sc(q.X+Lx[0]*hw*w*s,q.Y+Lx[1]*hw*w*s,q.Z+Lx[2]*hw*w*s);
+    const vis=Nn[1]+0.58*Nn[2]>0.02;return{p:c,E1:e(1,1),E2:e(-1,1),R1:e(1,0.8),R2:e(-1,0.8),vis,off:[-Nn[0]*thk*R,-(0.58*Nn[1]-Nn[2])*thk*R]};});
+  const rail=ggShade(accent,0.28),dk=ggShade(accent,-0.45),mid=ggShade(accent,-0.25);
+  const liftA=L.tg.lift0,liftB=L.tg.lift1;
+  for(let i=0;i<N;i++){const j=(i+1)%N,ei=ED[i],ej=ED[j],q=S[i],kk=0.58*q.Y+q.Z*0.05,lift=i>=liftA&&i<liftB;
+    items.push({k:kk,f:c=>{const off=ei.off;
+      if(ei.vis){const nearE1=(ei.E1[1]+ej.E1[1])>(ei.E2[1]+ej.E2[1]),ea=nearE1?ei.E1:ei.E2,eb=nearE1?ej.E1:ej.E2;
+        poly(c,[ea,eb,[eb[0]+off[0],eb[1]+off[1]],[ea[0]+off[0],ea[1]+off[1]]],dk);
+        line(c,[ei.p[0]+off[0]*0.6,ei.p[1]+off[1]*0.6],[ej.p[0]+off[0]*0.6,ej.p[1]+off[1]*0.6],mid,R*0.0095);
+        poly(c,[ei.E1,ej.E1,ej.E2,ei.E2],accent);
+        
+        line(c,ei.R1,ej.R1,rail,R*0.0072);line(c,ei.R2,ej.R2,rail,R*0.0072);line(c,ei.R1,ej.R1,'rgba(255,255,255,.45)',R*0.0022);line(c,ei.R2,ej.R2,'rgba(255,255,255,.45)',R*0.0022);
+        if(lift&&i%4===0)line(c,ei.E1,ei.E2,'#141a28',R*0.005);}
+      else{poly(c,[ei.E1,ej.E1,ej.E2,ei.E2],dk);line(c,ei.R1,ej.R1,mid,R*0.0068);line(c,ei.R2,ej.R2,mid,R*0.0068);}}});}
+  /* supports: classic hyper-style trussed lattice towers */
+  const chordC=ggShade(sup,-0.42),chordH=ggShade(sup,0.5),latC=ggShade(sup,-0.22);
+  const foot=(c,g,w)=>{c.fillStyle='rgba(20,28,40,.28)';c.beginPath();c.ellipse(g[0],g[1]+R*0.003,w*1.5,w*0.55,0,0,7);c.fill();c.fillStyle=ggShade(sup,-0.5);c.beginPath();c.ellipse(g[0],g[1],w,w*0.42,0,0,7);c.fill();};
+  const seg=(c,a,b,col,w)=>line(c,a,b,col,w);
+  /* one lattice frame: two chords, horizontal rungs, X diagonals; a,b = bottom pair, c,d = top pair */
+  const frame=(c,B0,B1,T0,T1,np,wc,wl,dark)=>{const P=(f,s)=>{const b=s?B1:B0,t=s?T1:T0;return[b[0]+(t[0]-b[0])*f,b[1]+(t[1]-b[1])*f];};
+    for(let k=0;k<np;k++){const f0=k/np,f1=(k+1)/np;seg(c,P(f0,0),P(f1,1),dark?ggShade(latC,-0.2):latC,wl);seg(c,P(f0,1),P(f1,0),dark?ggShade(latC,-0.2):latC,wl);seg(c,P(f1,0),P(f1,1),latC,wl);}
+    seg(c,B0,T0,dark?ggShade(chordC,-0.15):chordC,wc);seg(c,B1,T1,dark?ggShade(chordC,-0.15):chordC,wc);if(!dark){seg(c,[B0[0]-wc*0.22,B0[1]],[T0[0]-wc*0.22,T0[1]],chordH,wc*0.4);seg(c,[B1[0]-wc*0.22,B1[1]],[T1[0]-wc*0.22,T1[1]],chordH,wc*0.4);}};
+  const crest0=L.tg.crest,holdI=L.tg.dropEnd;
+  const SB={u0:-1.82,u1:-1.34,v0:-0.57,v1:-0.35};
+  const inSB=q=>q.u>SB.u0-0.02&&q.u<SB.u1+0.02&&q.v>SB.v0&&q.v<SB.v1+0.04&&q.Z<0.12;
+  let acc=0,lastG=null;
+  for(let i=0;i<N;i++){const q=S[i];acc+=L.ds;const inCrest=i>=crest0-10&&i<=holdI+4,sl=q.slope,lift=i>=L.tg.lift0&&i<L.tg.lift1;
+    const sp=inCrest?0.20:sl>0.6?0.24:lift?0.26:q.Z>0.3?0.34:0.45;
+    if(acc<sp||q.Z<0.1||inSB(q))continue;
+    const G=sc(q.X,q.Y,0);if(lastG&&Math.hypot(G[0]-lastG[0],G[1]-lastG[1])<R*(inCrest?0.10:0.13))continue;acc=0;lastG=G;
+    const H=ED[i].p,top=[H[0],H[1]+thk*R*1.0],kk=0.58*q.Y+q.Z*0.05-0.002,Lv=[q.L[0],0.58*q.L[1]],lm=Math.hypot(Lv[0],Lv[1])||1,lu=[Lv[0]/lm,Lv[1]/lm],Tv=[q.T[0],0.58*q.T[1]],tm=Math.hypot(Tv[0],Tv[1])||1,tu=[Tv[0]/tm,Tv[1]/tm],zf=Math.min(1,q.Z/0.95);
+    const hpx=Math.hypot(top[0]-G[0],top[1]-G[1]),np=Math.max(1,Math.round(hpx/(R*0.085)));
+    items.push({k:kk,f:c=>{
+      const hb=0.017+0.040*zf,ht=0.013+0.004*zf,lw=Math.hypot(q.L[0],q.L[1])||1,tw=Math.hypot(q.T[0],q.T[1])||1,lx=[q.L[0]/lw,q.L[1]/lw],tx=[q.T[0]/tw,q.T[1]/tw];
+      const zt=Math.max(0.02,q.Z-thk*1.0);
+      const cor=(s,t,h,z)=>sc(q.X+(lx[0]*s+tx[0]*t)*h,q.Y+(lx[1]*s+tx[1]*t)*h,z);
+      const K=[[-1,-1],[1,-1],[1,1],[-1,1]],Bc=K.map(k=>cor(k[0],k[1],hb,0)),Tc=K.map(k=>cor(k[0],k[1],ht,zt));
+      /* tall tower: four faces, far ones first and darker, then near ones */
+      const faces=[[0,1],[1,2],[2,3],[3,0]].map(f=>({f,y:(Bc[f[0]][1]+Bc[f[1]][1])/2}));faces.sort((a,b)=>a.y-b.y);
+      faces.forEach((fc,n)=>{const [a,b]=fc.f,dark=n<2;frame(c,Bc[a],Bc[b],Tc[a],Tc[b],np,R*(dark?0.0058:0.0078),R*(dark?0.0028:0.0034),dark);});
+      Bc.forEach(p=>foot(c,p,R*0.0085));
+      seg(c,[top[0]-lu[0]*R*0.03,top[1]-lu[1]*R*0.03],[top[0]+lu[0]*R*0.03,top[1]+lu[1]*R*0.03],latC,R*0.009);}});}
+  /* lift chain cogs / catwalk rungs */
+  for(let i=L.tg.lift0+4;i<L.tg.lift1;i+=7){const q=S[i];items.push({k:0.58*q.Y+q.Z*0.05+0.003,f:c=>{const a=sc(q.X+q.L[0]*hw*1.25,q.Y+q.L[1]*hw*1.25,q.Z),b=sc(q.X+q.L[0]*hw*2.9,q.Y+q.L[1]*hw*2.9,q.Z);line(c,a,b,ggShade(sup,-0.1),R*0.0045);}});}
+  /* station: open-front platform hall (back wall, posts, roof), platform slab in front */
+  const W=(u,v,z)=>{const m=L.mapV(u,v);return sc(m[0],m[1],z);};
+  const face=(c,pts3,nrm,col)=>{const n=L.mapV(nrm[0],nrm[1]);const vis=n[1]+0.58*nrm[2]>0.02;if(!vis)return;poly(c,pts3.map(p=>W(p[0],p[1],p[2])),col,ggShade(col,-0.3),R*0.004);};
+  const box=(c,u0,u1,v0,v1,z0,z1,top,fr,sd)=>{face(c,[[u0,v1,z0],[u1,v1,z0],[u1,v1,z1],[u0,v1,z1]],[0,1,0],fr);face(c,[[u1,v0,z0],[u1,v1,z0],[u1,v1,z1],[u1,v0,z1]],[1,0,0],sd);face(c,[[u0,v0,z0],[u0,v1,z0],[u0,v1,z1],[u0,v0,z1]],[-1,0,0],sd);face(c,[[u0,v0,z1],[u1,v0,z1],[u1,v1,z1],[u0,v1,z1]],[0,0,1],top);};
+  const bm=L.mapV((SB.u0+SB.u1)/2,SB.v0);
+  items.push({k:0.58*bm[1]+0.001,f:c=>{box(c,SB.u0,SB.u1,SB.v0,SB.v0+0.03,0,0.13,'#dfe4ee','#cfd6e2','#b3bccb');
+    for(let q=0;q<4;q++){const u=SB.u0+0.03+q*(SB.u1-SB.u0-0.06)/3;box(c,u-0.007,u+0.007,-0.535,-0.52,0,0.13,'#e8ecf4','#d6dce8','#b3bccb');}
+    box(c,SB.u0-0.025,SB.u1+0.025,-0.59,-0.49,0.13,0.15,'#e4e8f0',accent,ggShade(accent,-0.3));}});
+  const pm=L.mapV((SB.u0+SB.u1)/2,SB.v1);
+  items.push({k:0.58*pm[1]+0.04,f:c=>{box(c,SB.u0-0.02,SB.u1+0.02,-0.41,-0.32,0,0.03,'#c9c2b2','#b0a995','#968f7c');
+    for(let q=0;q<5;q++){const u=SB.u0+0.02+q*(SB.u1-SB.u0-0.04)/4;box(c,u-0.004,u+0.004,-0.342,-0.334,0.03,0.07,'#e8ecf4','#d6dce8','#b3bccb');}
+    face(c,[[SB.u0,-0.334,0.062],[SB.u1,-0.334,0.062],[SB.u1,-0.334,0.07],[SB.u0,-0.334,0.07]],[0,1,0],'#aab3c4');}});
+  /* load/brake fins (little signs) */
+  items.sort((a,b)=>a.k-b.k);
+  return ggBuild._c[key]={items,L,sc};}
+/* train: 4 cars, 2 rows x 2 seats each; car box in the track frame */
+function ggCars(L,head,count){const N=L.N,spc=GG_SPC/L.ds,out=[];for(let q=0;q<count;q++){let h=head-q*spc;h=((h%N)+N)%N;const i=Math.floor(h),f=h-i,A=L.S[i],B=L.S[(i+1)%N];
+  const mix=(x,y)=>x.map((v,k)=>v+(y[k]-v)*f),nrm=v=>{const m=Math.hypot(...v)||1;return v.map(a=>a/m);};
+  out.push({X:A.X+(B.X-A.X)*f,Y:A.Y+(B.Y-A.Y)*f,Z:A.Z+(B.Z-A.Z)*f,T:nrm(mix(A.T,B.T)),L:nrm(mix(A.L,B.L)),N:nrm(mix(A.N,B.N)),lead:q===0,idx:q});}return out;}
+function ggDrawCar(c,R,cr,col,accent){const sc=(X,Y,Z)=>[X*R,(0.58*Y-Z)*R],t=cr.T,l=cr.L,n=cr.N;
+  const pt=(a,b,h)=>sc(cr.X+t[0]*a+l[0]*b+n[0]*h,cr.Y+t[1]*a+l[1]*b+n[1]*h,cr.Z+t[2]*a+l[2]*b+n[2]*h);
+  const hl=0.036,hw2=0.027,h0=0.008,h1=0.030;
+  const faces=[[[0,0,1],[[-hl,-hw2,h1],[hl,-hw2,h1],[hl,hw2,h1],[-hl,hw2,h1]],ggShade(col,0.12)],[[0,0,-1],[[-hl,-hw2,h0],[hl,-hw2,h0],[hl,hw2,h0],[-hl,hw2,h0]],ggShade(col,-0.6)],
+    [[1,0,0],[[hl,-hw2,h0],[hl,hw2,h0],[hl,hw2,h1],[hl,-hw2,h1]],ggShade(col,0.0)],[[-1,0,0],[[-hl,-hw2,h0],[-hl,hw2,h0],[-hl,hw2,h1],[-hl,-hw2,h1]],ggShade(col,-0.3)],
+    [[0,1,0],[[-hl,hw2,h0],[hl,hw2,h0],[hl,hw2,h1],[-hl,hw2,h1]],ggShade(col,-0.18)],[[0,-1,0],[[-hl,-hw2,h0],[hl,-hw2,h0],[hl,-hw2,h1],[-hl,-hw2,h1]],ggShade(col,-0.18)]];
+  const vv=(m)=>{const w=[t[0]*m[0]+l[0]*m[1]+n[0]*m[2],t[1]*m[0]+l[1]*m[1]+n[1]*m[2],t[2]*m[0]+l[2]*m[1]+n[2]*m[2]];return w[1]+0.58*w[2];};
+  /* wheel carriage / underframe */
+  const poly=(pts,fill,st,lw)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=st||fill;c.lineWidth=lw||0.6;c.stroke();};
+  poly([pt(-hl*0.8,-hw2*0.6,0),pt(hl*0.8,-hw2*0.6,0),pt(hl*0.8,hw2*0.6,0),pt(-hl*0.8,hw2*0.6,0)].map(p=>p),'#2a3144');
+  faces.forEach(([m,pts,fc])=>{if(vv(m)>0.02)poly(pts.map(p=>pt(p[0],p[1],p[2])),fc,ggShade(fc,-0.35),R*0.0035);});
+  /* seat rows: two seat backs with riders' heads, lap bars */
+  if(vv([0,0,1])>-0.3||true){[-0.019,0.019].forEach((a,ri)=>{[-1,1].forEach(s=>{const b=pt(a,s*hw2*0.5,h1+0.004),hd=pt(a-0.006,s*hw2*0.5,h1+0.024);
+    c.fillStyle='#2a3144';c.beginPath();c.ellipse(b[0],b[1],R*0.0075,R*0.0042,0,0,7);c.fill();});});}
+  const noseA=pt(hl,0,h1-0.012),noseB=pt(hl,0,h1);c.strokeStyle=ggShade(col,0.5);c.lineWidth=R*0.003;c.beginPath();c.moveTo(noseA[0],noseA[1]);c.lineTo(noseB[0],noseB[1]);c.stroke();
+}
+function ggRender(ctx,cx,cy,R,kind,o){o=o||{};const op={accent:o.accent||GG_ACCENT,support:o.support||GG_SUPPORT},B=ggBuild(R,kind,op),L=B.L,train=o.train||GG_TRAIN;
+  const cars=o.head==null||o.noTrain?[]:ggCars(L,o.head,GG_CARS).map(cr=>({k:0.58*cr.Y+0.05*cr.Z+0.012,cr}));cars.sort((a,b)=>a.k-b.k);
+  ctx.save();ctx.translate(cx,cy);ctx.lineJoin='round';ctx.lineCap='round';let ci=0;
+  for(const it of B.items){while(ci<cars.length&&cars[ci].k<=it.k){ggDrawCar(ctx,R,cars[ci].cr,train,op.accent);ci++;}it.f(ctx);}
+  while(ci<cars.length){ggDrawCar(ctx,R,cars[ci].cr,train,op.accent);ci++;}
+  ctx.restore();}
+
+/* ===== PACK API =====
+   Three-tile ride. (cx,cy) = centre of the MIDDLE hex tile; R = hex radius in px. Ride only (no ground), live-animated train.
+   drawGigaCoaster(ctx,cx,cy,R,{kind,accent,support,train,head})
+   kind: 'line' (3 side by side), 'diag' (3 on a diagonal; NW-SE), 'up' (2 side by side + 1 diagonal up), 'down' (2 side by side + 1 diagonal down),
+         each also as a mirror image with a '-m' suffix ('line-m','diag-m' = NE-SW,'up-m','down-m').
+   head = float sample index of the lead car: gigaCoasterSample(seconds,kind).head, omit for no train. */
+function drawGigaCoaster(ctx,cx,cy,R,o){o=o||{};ggRender(ctx,cx,cy,R,o.kind||'line',o);}
+function gigaCoasterSample(t,kind){return ggSample(t,kind);}
+const GG_COLORWAYS=[['#1f5fd6','#f1f3f6','#e5e9f2','Millennium blue, white lattice'],['#0b2a6b','#e5e7eb','#f97316','Navy track, orange train'],['#e11d48','#e5e7eb','#111827','Red track, white supports'],['#2563eb','#e5e7eb','#f97316','Blue track, white supports, orange train'],['#f5b800','#1d4ed8','#1e3a8a','Yellow track, blue supports'],['#14b8a6','#0f766e','#e2e8f0','Teal and steel'],['#0f172a','#cbd5e1','#ef4444','Black track, silver supports, red train'],['#7c3aed','#cbd5e1','#facc15','Purple track, yellow train']];
+const GG_BAKE={};
+function bakeGigaCoaster(kind,R,opts){opts=opts||{};const pr=opts.pixelRatio||1,a=opts.accent||GG_ACCENT,s=opts.support||GG_SUPPORT,tr=opts.train||GG_TRAIN,hd=opts.head==null?ggCycle(kind).stop:opts.head,key=[kind,R,a,s,tr,pr,hd].join('|');if(GG_BAKE[key])return GG_BAKE[key];
+  const W=Math.ceil(R*8*pr),H=Math.ceil(R*7*pr),ax=W/2,ay=H*0.6,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.scale(pr,pr);
+  ggRender(c,ax/pr,ay/pr,R,kind,{accent:a,support:s,train:tr,head:hd});
+  const d=cv.getContext('2d').getImageData(0,0,W,H).data;let x0=W,y0=H,x1=0,y1=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(d[(y*W+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  const pad=2,bx=Math.max(0,x0-pad),by=Math.max(0,y0-pad),bw=Math.min(W,x1+pad+1)-bx,bh=Math.min(H,y1+pad+1)-by,out=document.createElement('canvas');out.width=bw;out.height=bh;out.getContext('2d').drawImage(cv,bx,by,bw,bh,0,0,bw,bh);
+  return GG_BAKE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
+function drawGigaCoasterBaked(ctx,cx,cy,sp){ctx.drawImage(sp.canvas,cx-sp.ox,cy-sp.oy,sp.w,sp.h);}
+
+      return { draw: drawGigaCoaster, sample: gigaCoasterSample };
+    })(),
+    legendary_haunted_mansion: (() => {
+
+/* ===== tiny z-buffer renderer: orthographic, shadow-mapped, SSAO, supersampled ===== */
+const RC=(function(){
+const SP=0.58,CP=Math.sqrt(1-SP*SP);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const len=a=>Math.hypot(a[0],a[1],a[2]);
+const nrm=a=>{const l=len(a)||1;return[a[0]/l,a[1]/l,a[2]/l];};
+const hh=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
+const CAM_GAME={r:[1,0,0],u:[0,-SP,CP],c:[0,CP,SP]};
+/* ---------- mesh ---------- */
+const SC={solids:[],faces:[],flips:0};
+function reset(){SC.solids=[];SC.faces=[];SC.flips=0;}
+function solid(name,defs){
+  const vs=[];defs.forEach(d=>d.v.forEach(p=>vs.push(p)));
+  const cen=[0,0,0];vs.forEach(p=>{cen[0]+=p[0];cen[1]+=p[1];cen[2]+=p[2];});cen[0]/=vs.length;cen[1]/=vs.length;cen[2]/=vs.length;
+  const S={name,faces:[],cen,names:{}};
+  defs.forEach(d=>{
+    let v=d.v.slice();
+    /* Newell normal */
+    let n=[0,0,0];for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length];n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);}
+    n=nrm(n);if(d.N)n=d.N;const fc=[0,0,0];v.forEach(p=>{fc[0]+=p[0]/v.length;fc[1]+=p[1]/v.length;fc[2]+=p[2]/v.length;});
+    let U=d.U,V=d.V,O=d.O;
+    if(!U){U=nrm(sub(v[1],v[0]));V=nrm(cross(n,U));if(V[2]<0)V=mul(V,-1);O=v[0];}
+    if(dot(n,sub(fc,cen))<0){n=mul(n,-1);v.reverse();SC.flips++;}
+    const f={v,N:n,mat:d.mat,O,U,V,decals:[],solid:S,rake:!!d.rake,ridge:!!d.ridge,name:d.name};
+    let u0=1e9,u1=-1e9,v1=-1e9,v0=1e9;v.forEach(p=>{const q=sub(p,O);const uu=dot(q,U),vv=dot(q,V);u0=Math.min(u0,uu);u1=Math.max(u1,uu);v1=Math.max(v1,vv);v0=Math.min(v0,vv);});
+    f.u0=u0;f.u1=u1;f.v1=v1;f.v0=v0;
+    S.faces.push(f);SC.faces.push(f);if(d.name)S.names[d.name]=f;
+  });
+  SC.solids.push(S);return S;
+}
+/* extrude a (a,z) polygon along an axis. a = y for axis x, a = x for axis y */
+function extrude(name,poly,axis,s0,s1,matFn,o){
+  o=o||{};
+  const P=(a,z,s)=>axis==='x'?[s,a,z]:[a,s,z];
+  const D=axis==='x'?[1,0,0]:[0,1,0],A=axis==='x'?[0,1,0]:[1,0,0];
+  const n=poly.length,defs=[];
+  for(let i=0;i<n;i++){
+    const p=poly[i],q=poly[(i+1)%n];
+    const info=matFn(i,p,q),mat=info.mat||info;
+    const dz=q[1]-p[1],da=q[0]-p[0],L=Math.hypot(da,dz);
+    let lo=p,hi=q;if(q[1]<p[1]){lo=q;hi=p;}
+    let U=D,V,O;
+    if(Math.abs(da)<1e-9){V=[0,0,1];O=axis==='x'?[0,lo[0],0]:[lo[0],0,0];}
+    else{ const e=axis==='x'?[0,da,dz]:[da,0,dz];V=nrm(Math.abs(dz)<1e-9?e:(dz>0?e:mul(e,-1)));O=P(lo[0],lo[1],0);if(Math.abs(dz)<1e-9){O=P(p[0],p[1],0);}}
+    defs.push({v:[P(p[0],p[1],s0),P(q[0],q[1],s0),P(q[0],q[1],s1),P(p[0],p[1],s1)],mat,U,V,O,name:info.name||('e'+i),rake:!!info.rake,ridge:!!info.ridge});
+  }
+  const capMat=o.capMat||matFn(0,poly[0],poly[1]).mat||matFn(0,poly[0],poly[1]);
+  [[s0,'cap0'],[s1,'cap1']].forEach(([s,nm])=>defs.push({v:poly.map(p=>P(p[0],p[1],s)),mat:capMat,U:A,V:[0,0,1],O:[0,0,0],name:nm}));
+  return solid(name,defs);
+}
+function box(name,x0,x1,y0,y1,z0,z1,m){
+  m=typeof m==='object'&&m.kind?{all:m}:m;const g=k=>m[k]||m.all;
+  const poly=[[y0,z0],[y1,z0],[y1,z1],[y0,z1]];
+  const nm=['bottom','front','top','back'],mk=['bottom','front','top','back'];
+  const S=extrude(name,poly,'x',x0,x1,(i)=>({mat:g(mk[i]),name:nm[i]}),{capMat:g('left')});
+  /* rename caps: cap0 is x0 side => left, cap1 => right; materials */
+  S.names.left=S.names.cap0;S.names.right=S.names.cap1;S.names.cap1.mat=g('right');S.names.cap0.mat=g('left');
+  return S;
+}
+/* hip / pyramid roof with a vertical fascia skirt; rl = half ridge length (0 = pyramid) */
+function hip(name,x0,x1,y0,y1,zE,rise,rl,mat,trim,t){
+  t=t||0.012;const zb=zE-t,xm=(x0+x1)/2,ym=(y0+y1)/2,zR=zE+rise,r0=xm-rl,r1=xm+rl;
+  const dd=(arr)=>{const o=[];arr.forEach(p=>{const l=o[o.length-1];if(!l||Math.hypot(l[0]-p[0],l[1]-p[1],l[2]-p[2])>1e-9)o.push(p);});if(o.length>1&&Math.hypot(o[0][0]-o[o.length-1][0],o[0][1]-o[o.length-1][1],o[0][2]-o[o.length-1][2])<1e-9)o.pop();return o;};
+  const defs=[
+   {v:[[x0,y0,zb],[x1,y0,zb],[x1,y1,zb],[x0,y1,zb]],mat:trim,name:'bottom'},
+   {v:[[x0,y1,zb],[x1,y1,zb],[x1,y1,zE],[x0,y1,zE]],mat:trim,name:'sk_front',U:[1,0,0],V:[0,0,1],O:[0,0,0]},
+   {v:[[x1,y1,zb],[x1,y0,zb],[x1,y0,zE],[x1,y1,zE]],mat:trim,name:'sk_right',U:[0,-1,0],V:[0,0,1],O:[0,0,0]},
+   {v:[[x1,y0,zb],[x0,y0,zb],[x0,y0,zE],[x1,y0,zE]],mat:trim,name:'sk_back',U:[-1,0,0],V:[0,0,1],O:[0,0,0]},
+   {v:[[x0,y0,zb],[x0,y1,zb],[x0,y1,zE],[x0,y0,zE]],mat:trim,name:'sk_left',U:[0,1,0],V:[0,0,1],O:[0,0,0]},
+   {v:dd([[x0,y1,zE],[x1,y1,zE],[r1,ym,zR],[r0,ym,zR]]),mat,name:'front'},
+   {v:dd([[x1,y1,zE],[x1,y0,zE],[r1,ym,zR]]),mat,name:'right'},
+   {v:dd([[x1,y0,zE],[x0,y0,zE],[r0,ym,zR],[r1,ym,zR]]),mat,name:'back'},
+   {v:dd([[x0,y0,zE],[x0,y1,zE],[r0,ym,zR]]),mat,name:'left'}];
+  return solid(name,defs);
+}
+/* frustum between two points (branches, posts) */
+function frustum(name,a,b,ra,rb,n,mat){
+  const d=nrm(sub(b,a));let h=Math.abs(d[2])<0.9?[0,0,1]:[1,0,0];const p1=nrm(cross(d,h)),p2=cross(d,p1);
+  const ring=(c,r)=>{const o=[];for(let i=0;i<n;i++){const th=i/n*Math.PI*2;o.push(add(c,add(mul(p1,Math.cos(th)*r),mul(p2,Math.sin(th)*r))));}return o;};
+  const A=ring(a,ra),B=ring(b,rb),defs=[];
+  for(let i=0;i<n;i++){const j=(i+1)%n;defs.push({v:[A[i],A[j],B[j],B[i]],mat});}
+  defs.push({v:A.slice(),mat});defs.push({v:B.slice(),mat});
+  return solid(name,defs);
+}
+/* ---------- audit ---------- */
+function audit(hexIn){
+  const rep={solids:SC.solids.length,faces:SC.faces.length,flips:SC.flips,nonPlanar:[],nonConvex:[],openEdges:[],euler:[],outside:[],floating:[],zfight:[],degenerate:[]};
+  const key=p=>Math.round(p[0]*1e5)+','+Math.round(p[1]*1e5)+','+Math.round(p[2]*1e5);
+  SC.solids.forEach(S=>{ if(S.flat)return;
+    const allv=new Map();const edges=new Map();
+    S.faces.forEach(f=>{
+      const n=f.v.length;
+      /* degenerate */
+      let area=0;for(let i=1;i<n-1;i++){area+=len(cross(sub(f.v[i],f.v[0]),sub(f.v[i+1],f.v[0])))/2;}
+      if(area<1e-8)rep.degenerate.push(S.name+':'+f.name);
+      /* planarity */
+      let md=0;f.v.forEach(p=>{md=Math.max(md,Math.abs(dot(f.N,sub(p,f.v[0]))));});
+      if(md>1e-6)rep.nonPlanar.push(S.name+':'+f.name+' '+md.toExponential(1));
+      /* convex wrt the solid */
+      S.faces.forEach(g=>{});
+      f.v.forEach(p=>allv.set(key(p),p));
+      for(let i=0;i<n;i++){const a=key(f.v[i]),b=key(f.v[(i+1)%n]);const k=a<b?a+'|'+b:b+'|'+a;edges.set(k,(edges.get(k)||0)+1);}
+    });
+    /* convexity: every vertex behind every face plane */
+    S.faces.forEach(f=>{allv.forEach(p=>{if(dot(f.N,sub(p,f.v[0]))>1e-6){if(!rep.nonConvex.includes(S.name))rep.nonConvex.push(S.name);}});});
+    let open=0;edges.forEach(c=>{if(c!==2)open++;});if(open)rep.openEdges.push(S.name+' ('+open+')');
+    const V=allv.size,E=edges.size,F=S.faces.length;if(V-E+F!==2)rep.euler.push(S.name+' V'+V+' E'+E+' F'+F);
+    /* footprint */
+    allv.forEach(p=>{if(!hexIn(p[0],p[1])){if(!rep.outside.includes(S.name))rep.outside.push(S.name);}});
+  });
+  /* support: every solid must be connected (touching/overlapping chain) to something standing on the ground */
+  const inside=(S,p,e)=>S.faces.every(f=>dot(f.N,sub(p,f.v[0]))<=e);
+  const solids=SC.solids.filter(S=>!S.flat),nS=solids.length,par=solids.map((_,i)=>i);
+  const find=i=>par[i]===i?i:(par[i]=find(par[i]));
+  const grounded=new Array(nS).fill(false);
+  const verts=solids.map(S=>{const m=new Map();S.faces.forEach(f=>f.v.forEach(p=>m.set(key(p),p)));return[...m.values()];});
+  const zmins=verts.map(vs=>Math.min(...vs.map(p=>p[2])));
+  const boxes=verts.map(vs=>{const a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];vs.forEach(p=>{for(let k=0;k<3;k++){a[k]=Math.min(a[k],p[k]);b[k]=Math.max(b[k],p[k]);}});return[a,b];});
+  for(let i=0;i<nS;i++){if(zmins[i]<=0.0015||solids[i].noSupport)grounded[i]=true;}
+  const touches=(i,j)=>{const A=boxes[i],B=boxes[j];for(let k=0;k<3;k++){if(A[1][k]<B[0][k]-.003||B[1][k]<A[0][k]-.003)return false;}
+    if(verts[i].some(p=>inside(solids[j],p,.0025)))return true;return verts[j].some(p=>inside(solids[i],p,.0025));};
+  for(let i=0;i<nS;i++)for(let j=i+1;j<nS;j++){if(touches(i,j))par[find(i)]=find(j);}
+  const grp=new Map();for(let i=0;i<nS;i++){const r=find(i);const o=grp.get(r)||{g:false,n:[]};o.g=o.g||grounded[i];o.n.push(solids[i].name);grp.set(r,o);}
+  grp.forEach(o=>{if(!o.g)rep.floating.push(o.n.join(','));});
+  /* coplanar overlapping faces between different solids (z-fighting) */
+  const faces=SC.faces;
+  const bb=f=>{let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];f.v.forEach(p=>{for(let k=0;k<3;k++){a[k]=Math.min(a[k],p[k]);b[k]=Math.max(b[k],p[k]);}});return[a,b];};
+  const BB=faces.map(bb);
+  const inPoly=(f,p)=>{for(let i=0;i<f.v.length;i++){const a=f.v[i],b=f.v[(i+1)%f.v.length];const e=sub(b,a),w=sub(p,a);if(dot(cross(f.N,e),w)<-1e-7)return false;}return true;};
+  const zf=new Set();
+  for(let i=0;i<faces.length;i++){const f=faces[i];if(f.mat.kind==='shadow')continue;
+    for(let j=i+1;j<faces.length;j++){const g=faces[j];if(f.solid===g.solid||g.mat.kind==='shadow')continue;if(f.solid.noSupport&&g.solid.noSupport)continue;
+      if(Math.abs(dot(f.N,g.N))<0.9999)continue;
+      if(Math.abs(dot(f.N,sub(g.v[0],f.v[0])))>2e-4)continue;
+      const A=BB[i],B=BB[j];let ov=true;for(let k=0;k<3;k++){if(A[1][k]<B[0][k]+1e-5||B[1][k]<A[0][k]+1e-5){ov=false;break;}}
+      if(!ov)continue;
+      /* same-direction faces overlap => fight; opposite faces are hidden inside */
+      if(dot(f.N,g.N)<0)continue;
+      /* sample */
+      let hit=false;const lo=[Math.max(A[0][0],B[0][0]),Math.max(A[0][1],B[0][1]),Math.max(A[0][2],B[0][2])],hi=[Math.min(A[1][0],B[1][0]),Math.min(A[1][1],B[1][1]),Math.min(A[1][2],B[1][2])];
+      for(let a=0;a<=4&&!hit;a++)for(let b=0;b<=4&&!hit;b++){for(let c=0;c<=4&&!hit;c++){const p=[lo[0]+(hi[0]-lo[0])*(a/4*.9+.05),lo[1]+(hi[1]-lo[1])*(b/4*.9+.05),lo[2]+(hi[2]-lo[2])*(c/4*.9+.05)];if(Math.abs(dot(f.N,sub(p,f.v[0])))>3e-4)continue;if(inPoly(f,p)&&inPoly(g,p))hit=true;}}
+      if(hit)zf.add(f.solid.name+' ~ '+g.solid.name);
+    }}
+  rep.zfight=[...zf];
+  return rep;
+}
+/* ---------- materials & shading ---------- */
+const TRIM=[.93,.93,.88];
+function shade(f,u,v,P,px,out){
+  const m=f.mat,c=m.c;let r=c[0],g=c[1],b=c[2],e=0;
+  switch(m.kind){
+   case 'siding':{const H=.0155,s=v/H,k=Math.floor(s),fr=s-k,fade=Math.min(1,H/px/3.2);
+     let sh=fr<.14?1-.17*fade:1+(fr-.5)*.05*fade;sh*=1+(hh(k,Math.floor(u/0.4))-.5)*.06*fade;
+     sh*=v<.07?(.78+.22*v/.07):1;sh*=1-.05*Math.min(1,Math.max(0,(0.45-v))*2)*0.0;
+     r*=sh;g*=sh;b*=sh;
+     /* corner boards & weathering streaks */
+     const st=hh(Math.floor(u*60),7.7);if(st>.93){const q=.95;r*=q;g*=q;b*=q;}
+     break;}
+   case 'slate':{const rh=.0185,cw=.034,row=Math.floor(v/rh),fv=v/rh-row,uu=u/cw+(row&1)*.5,col=Math.floor(uu),fu=uu-col,fade=Math.min(1,rh/px/3.2);
+     let sh=1+(hh(col,row)-.5)*.34*fade;if(fv<.16)sh*=1-.30*fade;else sh*=1+.05*fade*fv;if(fu<.045||fu>.97)sh*=1-.14*fade;
+     r*=sh;g*=sh;b*=sh;
+     if(f.rake&&(u-f.u0<.0065||f.u1-u<.0065)){r=TRIM[0]*.85;g=TRIM[1]*.85;b=TRIM[2]*.85;}
+     else if(v<.0065&&!f.noEave){r=TRIM[0]*.8;g=TRIM[1]*.8;b=TRIM[2]*.8;}
+     if(f.ridge&&v>f.v1-.009){r=.13;g=.14;b=.17;}
+     break;}
+   case 'stone':{const H=.022,row=Math.floor(v/H),fv=v/H-row,uu=u/.05+(row&1)*.5,col=Math.floor(uu),fu=uu-col,fade=Math.min(1,H/px/3);
+     let sh=1+(hh(col,row+9)-.5)*.2*fade;if(fv<.1||fu<.04)sh*=1-.2*fade;r*=sh;g*=sh;b*=sh;break;}
+   case 'planks':{const H=.0125,k=Math.floor(v/H+u*0),fr=v/H-k,fade=Math.min(1,H/px/3);
+     let sh=1+(hh(k,3)-.5)*.14*fade;if(fr<.1)sh*=1-.25*fade;r*=sh;g*=sh;b*=sh;break;}
+   case 'gravel':{const n=hh(Math.floor(u*90),Math.floor(v*90));const sh=.9+.2*n;r*=sh;g*=sh;b*=sh;break;}
+   case 'emit':{e=1;break;}
+   default:break;
+  }
+  out[0]=r;out[1]=g;out[2]=b;out[3]=e;
+  if(f.decals.length){for(let i=0;i<f.decals.length;i++){const d=f.decals[i](u,v,px);if(d){out[0]=d[0];out[1]=d[1];out[2]=d[2];out[3]=d[3]||0;}}}
+}
+/* ---------- rasterizer ---------- */
+function rasterize(faces,cam,S,ox,oy,W,H,depth,fid,Pb,cullDir){
+  const r=cam.r,u=cam.u,c=cam.c;
+  for(let fi=0;fi<faces.length;fi++){
+    const f=faces[fi];
+    if(cullDir&&dot(f.N,c)<=1e-4)continue;
+    const n=f.v.length,sx=new Float64Array(n),sy=new Float64Array(n),st=new Float64Array(n);
+    for(let i=0;i<n;i++){const p=f.v[i];sx[i]=dot(p,r)*S+ox;sy[i]=-dot(p,u)*S+oy;st[i]=dot(p,c);}
+    for(let k=1;k<n-1;k++){
+      const x0=sx[0],y0=sy[0],x1=sx[k],y1=sy[k],x2=sx[k+1],y2=sy[k+1];
+      const den=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.abs(den)<1e-9)continue;
+      const minx=Math.max(0,Math.floor(Math.min(x0,x1,x2))),maxx=Math.min(W-1,Math.ceil(Math.max(x0,x1,x2)));
+      const miny=Math.max(0,Math.floor(Math.min(y0,y1,y2))),maxy=Math.min(H-1,Math.ceil(Math.max(y0,y1,y2)));
+      const t0=st[0],t1=st[k],t2=st[k+1];const pa=f.v[0],pb=f.v[k],pc=f.v[k+1];
+      for(let y=miny;y<=maxy;y++){const py=y+.5;for(let x=minx;x<=maxx;x++){const px=x+.5;
+        const w1=((px-x0)*(y2-y0)-(x2-x0)*(py-y0))/den,w2=((x1-x0)*(py-y0)-(px-x0)*(y1-y0))/den,w0=1-w1-w2;
+        if(w0<-1e-7||w1<-1e-7||w2<-1e-7)continue;
+        const t=w0*t0+w1*t1+w2*t2,idx=y*W+x;
+        if(t>depth[idx]){depth[idx]=t;fid[idx]=fi;if(Pb){Pb[idx*3]=w0*pa[0]+w1*pb[0]+w2*pc[0];Pb[idx*3+1]=w0*pa[1]+w1*pb[1]+w2*pc[1];Pb[idx*3+2]=w0*pa[2]+w1*pb[2]+w2*pc[2];}}
+      }}
+    }
+  }
+}
+function bounds(cam){
+  let a=[1e9,1e9],b=[-1e9,-1e9];
+  SC.faces.forEach(f=>f.v.forEach(p=>{const x=dot(p,cam.r),y=-dot(p,cam.u);a[0]=Math.min(a[0],x);a[1]=Math.min(a[1],y);b[0]=Math.max(b[0],x);b[1]=Math.max(b[1],y);}));
+  return{a,b};
+}
+/* ---------- render ---------- */
+function render(cam,o){
+  o=o||{};const R=o.R||130,pr=o.pr||2,SS=o.ss||3,S=R*pr,pad=o.pad==null?6:o.pad;
+  const bd=bounds(cam),extra=o.extraPts||[];
+  extra.forEach(p=>{const x=dot(p,cam.r),y=-dot(p,cam.u);bd.a[0]=Math.min(bd.a[0],x);bd.a[1]=Math.min(bd.a[1],y);bd.b[0]=Math.max(bd.b[0],x);bd.b[1]=Math.max(bd.b[1],y);});
+  const W=Math.ceil((bd.b[0]-bd.a[0])*S)+pad*2,H=Math.ceil((bd.b[1]-bd.a[1])*S)+pad*2;
+  const ox=-bd.a[0]*S+pad,oy=-bd.a[1]*S+pad;
+  const Ws=W*SS,Hs=H*SS,Sss=S*SS;
+  const depth=new Float32Array(Ws*Hs).fill(-1e9),fid=new Int32Array(Ws*Hs).fill(-1),Pb=new Float32Array(Ws*Hs*3);
+  const faces=SC.faces;
+  rasterize(faces,cam,Sss,ox*SS,oy*SS,Ws,Hs,depth,fid,Pb,true);
+  /* shadow map */
+  const L=nrm(o.light||[-0.5,0.6,0.62]);
+  const rl=nrm(cross([0,0,1],L)),ul=cross(L,rl),lc={r:rl,u:ul,c:L};
+  const lb=bounds(lc),SM=2048,sS=SM/Math.max(lb.b[0]-lb.a[0],lb.b[1]-lb.a[1])*0.98,sox=-lb.a[0]*sS+SM*0.01,soy=-lb.a[1]*sS+SM*0.01;
+  const sd=new Float32Array(SM*SM).fill(-1e9),sf=new Int32Array(SM*SM);
+  const shadowFaces=faces.map(f=>f.mat.kind==='shadow'?null:f);
+  const sfaces=[];shadowFaces.forEach(f=>{if(f)sfaces.push(f);});
+  rasterize(sfaces,lc,sS,sox,soy,SM,SM,sd,sf,null,true);
+  const shadowAt=(P,N)=>{
+    const Pp=[P[0]+N[0]*.004,P[1]+N[1]*.004,P[2]+N[2]*.004];
+    const lx=dot(Pp,rl)*sS+sox,ly=-dot(Pp,ul)*sS+soy,lt=dot(Pp,L);let lit=0,cnt=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const ix=Math.floor(lx)+dx,iy=Math.floor(ly)+dy;cnt++;if(ix<0||iy<0||ix>=SM||iy>=SM){lit++;continue;}if(sd[iy*SM+ix]<=lt+0.0045)lit++;}
+    return lit/cnt;};
+  /* SSAO */
+  const rad=Math.max(3,.032*Sss),K=12;
+  const aoAt=(x,y,idx,N,P)=>{let occ=0;const ph=hh(x,y)*6.2832;
+    for(let k=0;k<K;k++){const a=k*2.39996+ph,rr=rad*Math.sqrt((k+.5)/K);const xx=Math.round(x+Math.cos(a)*rr),yy=Math.round(y+Math.sin(a)*rr);if(xx<0||yy<0||xx>=Ws||yy>=Hs)continue;const j=yy*Ws+xx;if(fid[j]<0)continue;
+      const dx=Pb[j*3]-P[0],dy=Pb[j*3+1]-P[1],dz=Pb[j*3+2]-P[2],dist=Math.hypot(dx,dy,dz);if(dist<1e-6||dist>0.13)continue;
+      const h=(dx*N[0]+dy*N[1]+dz*N[2]);if(h>0.006)occ+=Math.min(1,h/dist*1.3)*(1-dist/0.13);}
+    return Math.max(.4,1-1.1*occ/K);};
+  const AMB=o.amb||[.43,.47,.60],LC=o.lc||[1.0,.95,.86];
+  const out=[0,0,0,0];
+  const rgba=new Float32Array(W*H*4),em=new Float32Array(W*H*3);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    let ar=0,ag=0,ab=0,aa=0,er=0,eg=0,eb=0;
+    for(let sy=0;sy<SS;sy++)for(let sx=0;sx<SS;sx++){
+      const X=x*SS+sx,Y=y*SS+sy,idx=Y*Ws+X,fi=fid[idx];if(fi<0)continue;
+      const f=faces[fi],P=[Pb[idx*3],Pb[idx*3+1],Pb[idx*3+2]];
+      const q=sub(P,f.O),uu=dot(q,f.U),vv=dot(q,f.V);
+      const ao=aoAt(X,Y,idx,f.N,P);
+      if(f.mat.kind==='shadow'){
+        const sh=shadowAt(P,f.N);let a=(1-sh)*.36;a=Math.max(a,(1-ao)*.5);if(a<=0.002)continue;
+        ar+=.04*a;ag+=.06*a;ab+=.11*a;aa+=a;continue;}
+      shade(f,uu,vv,P,1/S,out);
+      const N=f.N,ndl=Math.max(0,dot(N,L));let sh=1;if(ndl>0)sh=shadowAt(P,N);
+      const k=.5+.5*N[2];
+      const amb=[AMB[0]*(.8+.35*k),AMB[1]*(.8+.35*k),AMB[2]*(.8+.35*k)];
+      const dif=ndl*sh;
+      let cr,cg,cb;
+      if(out[3]>0){const em0=out[3];cr=out[0]*(1*em0+(1-em0)*(amb[0]*ao+LC[0]*dif));cg=out[1]*(1*em0+(1-em0)*(amb[1]*ao+LC[1]*dif));cb=out[2]*(1*em0+(1-em0)*(amb[2]*ao+LC[2]*dif));er+=out[0]*em0*(f.mat.kind==='emit'?1:.7);eg+=out[1]*em0*(f.mat.kind==='emit'?1:.7);eb+=out[2]*em0*(f.mat.kind==='emit'?1:.7);}
+      else{cr=out[0]*(amb[0]*ao+LC[0]*dif*(.6+.4*ao));cg=out[1]*(amb[1]*ao+LC[1]*dif*(.6+.4*ao));cb=out[2]*(amb[2]*ao+LC[2]*dif*(.6+.4*ao));}
+      ar+=cr;ag+=cg;ab+=cb;aa+=1;
+    }
+    const n=SS*SS,i=(y*W+x)*4;rgba[i]=ar/n;rgba[i+1]=ag/n;rgba[i+2]=ab/n;rgba[i+3]=aa/n;
+    em[(y*W+x)*3]=er/n;em[(y*W+x)*3+1]=eg/n;em[(y*W+x)*3+2]=eb/n;
+  }
+  /* glow */
+  const gr=Math.max(2,Math.round(.03*S)),gl=new Float32Array(W*H*3);
+  if(o.glow!==false){
+    let src=em,tmp=new Float32Array(W*H*3);
+    const blur=(a,b,horiz)=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++){let r=0,g=0,bb=0,c=0;for(let d=-gr;d<=gr;d++){const xx=horiz?x+d:x,yy=horiz?y:y+d;if(xx<0||yy<0||xx>=W||yy>=H)continue;const j=(yy*W+xx)*3;r+=a[j];g+=a[j+1];bb+=a[j+2];c++;}const i=(y*W+x)*3;b[i]=r/(2*gr+1);b[i+1]=g/(2*gr+1);b[i+2]=bb/(2*gr+1);}};
+    for(let it=0;it<2;it++){blur(src,tmp,true);blur(tmp,gl,false);src=gl;}
+  }
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),id=cx.createImageData(W,H);
+  for(let i=0;i<W*H;i++){
+    let a=rgba[i*4+3],r=rgba[i*4],g=rgba[i*4+1],b=rgba[i*4+2];
+    const gi=i*3,gk=2.6;const gA=Math.min(.7,(gl[gi]+gl[gi+1]+gl[gi+2])/3*gk);
+    /* additive warm glow on top (premultiplied) */
+    r+=gl[gi]*gk*.8;g+=gl[gi+1]*gk*.75;b+=gl[gi+2]*gk*.5;
+    a=Math.min(1,a+gA*(1-a));
+    if(a>0){const ir=Math.min(1,r/a),ig=Math.min(1,g/a),ib=Math.min(1,b/a);id.data[i*4]=ir*255;id.data[i*4+1]=ig*255;id.data[i*4+2]=ib*255;id.data[i*4+3]=a*255;}
+  }
+  cx.putImageData(id,0,0);
+  return{canvas:cv,ox,oy,W,H,pr,S};
+}
+return{SC,reset,solid,extrude,box,hip,frustum,audit,render,CAM_GAME,SP,CP,dot,sub,add,mul,cross,nrm,TRIM,hh};
+})();
+
+/* ===== Haunted Mansion scene: every part is a closed convex solid ===== */
+const HM=(function(){
+const {box,extrude,hip,frustum,solid,dot,TRIM}=RC;
+const PITCH=1.15,T=.012;
+const M={
+ siding:{kind:'siding',c:[.80,.81,.80]},
+ trim:{kind:'flat',c:TRIM},
+ slate:{kind:'slate',c:[.27,.32,.42]},
+ slateD:{kind:'slate',c:[.22,.26,.35]},
+ stone:{kind:'stone',c:[.52,.51,.49]},
+ stoneL:{kind:'stone',c:[.63,.62,.59]},
+ floor:{kind:'planks',c:[.42,.33,.25]},
+ iron:{kind:'flat',c:[.12,.12,.15]},
+ bark:{kind:'flat',c:[.24,.21,.20]},
+ lamp:{kind:'emit',c:[1,.82,.45]},
+ gravel:{kind:'gravel',c:[.62,.58,.50]},
+ tomb:{kind:'stone',c:[.66,.66,.63]},
+ ground:{kind:'shadow',c:[0,0,0]}
+};
+const hexIn=(x,y,m)=>{m=m||.95;const ax=Math.abs(x)/m,ay=Math.abs(y)/m;return ax<=.866+1e-9&&ay<=1-.57735*ax+1e-9;};
+/* ---------- decals (u,v are world metres; u = x on the front faces) ---------- */
+const band=(v0,v1,col)=>(u,v)=>(v>=v0&&v<=v1)?[col[0],col[1],col[2]]:null;
+const corners=(x0,x1,w)=>(u,v)=>((u<x0+w||u>x1-w)&&v>.03)?[TRIM[0]*.96,TRIM[1]*.96,TRIM[2]*.96]:null;
+function gothic(cx,v0,w,h,o){o=o||{};const u0=cx-w/2,t=o.trim==null?.006:o.trim,lit=!!o.lit,spring=v0+h-.866*w;
+  const inO=(u,v,e)=>{const ww=w+2*e,uu=u-(u0-e);if(uu<0||uu>ww||v<v0-e)return false;if(v<=spring)return true;const dv=v-spring;return uu*uu+dv*dv<=ww*ww&&(uu-ww)*(uu-ww)+dv*dv<=ww*ww;};
+  return (u,v)=>{
+    if(o.shut){const ts=t,sw=.021;if(v>=v0&&v<=spring+.01&&((u>=u0-ts-sw&&u<=u0-ts)||(u>=u0+w+ts&&u<=u0+w+ts+sw))){const sl=((v-v0)/.008)%1<.12;return sl?[.08,.1,.1]:[.15,.19,.18];}}
+    if(!inO(u,v,t)){ if(v>=v0-t-.008&&v<v0-t&&Math.abs(u-cx)<w/2+t+.008)return [TRIM[0]*.82,TRIM[1]*.82,TRIM[2]*.8]; return null;}
+    if(!inO(u,v,0))return [TRIM[0],TRIM[1],TRIM[2]];
+    const dx=Math.abs(u-cx);
+    if(dx<.0022||(Math.abs(v-(v0+.52*(spring-v0)))<.0022&&o.transom!==false)||Math.abs(v-spring)<.002)return lit?[.30,.19,.1]:[TRIM[0]*.8,TRIM[1]*.8,TRIM[2]*.78];
+    if(o.louver){return (((v-v0)/.008)%1<.35)?[.28,.3,.32]:[.06,.07,.1];}
+    if(lit){const k=.86+.14*Math.sin((v-v0)/h*3.1+u*30);return [1.0*k,.78*k,.42*k,.92];}
+    const k=(v-v0)/h;let b=.07+.07*k;if((((u-cx)*1.4+v)%.06)<.011)b+=.05;return [b*.95,b*1.12,b*1.6];
+  };}
+function door(cx,v0,w,h){const u0=cx-w/2,t=.007,spring=v0+h-.866*w;
+  const inO=(u,v,e)=>{const ww=w+2*e,uu=u-(u0-e);if(uu<0||uu>ww||v<v0-0.0001)return false;if(v<=spring)return true;const dv=v-spring;return uu*uu+dv*dv<=ww*ww&&(uu-ww)*(uu-ww)+dv*dv<=ww*ww;};
+  return (u,v)=>{
+    if(!inO(u,v,t))return null;if(!inO(u,v,0))return [TRIM[0],TRIM[1],TRIM[2]];
+    const dx=u-cx;if(Math.abs(dx)<.0016)return [.05,.03,.02];
+    if(v>spring-.003){if(Math.abs(v-spring)<.0018||Math.abs(dx)<.0035)return [.08,.05,.03];return [.045,.04,.05];}
+    /* two raised panels per leaf */
+    const px=Math.abs(dx);const inP=(px>.006&&px<.031)&&((v>v0+.012&&v<v0+.052)||(v>v0+.06&&v<spring-.012));
+    if(inP)return [.11,.065,.04];
+    if(Math.abs(Math.abs(dx)-.006)<.0012&&v<spring)return [.2,.12,.08];
+    if(Math.abs(dx-.011)<.0014&&Math.abs(v-(v0+.052))<.0014)return [.75,.62,.3];
+    return [.2,.115,.075];};}
+function rakeTrim(xa,xb,zE,zR,w){const xm=(xa+xb)/2,hw=(xb-xa)/2,L=Math.hypot(hw,zR-zE),c=hw/L;
+  return (u,v)=>{if(v<zE)return [TRIM[0],TRIM[1],TRIM[2]];const zt=zE+(zR-zE)*(1-Math.abs(u-xm)/hw);return (zt-v)*c<w?[TRIM[0],TRIM[1],TRIM[2]]:null;};}
+/* ---------- generic builders ---------- */
+function gable(name,axis,a0,a1,zE,rise,s0,s1,slate,trim,siding){
+  const ym=(a0+a1)/2,zR=zE+rise,zb=zE-T;
+  const poly=[[a0,zb],[a1,zb],[a1,zE],[ym,zR],[a0,zE]];
+  return extrude(name,poly,axis,s0,s1,(i)=>{
+    if(i===2)return{mat:slate,rake:true,ridge:true,name:'slopeA'};
+    if(i===3)return{mat:slate,rake:true,ridge:true,name:'slopeB'};
+    return{mat:trim,name:'e'+i};},{capMat:siding});
+}
+const plinth=(n,x0,x1,y0,y1)=>box(n,x0-.004,x1+.004,y0-.004,y1+.004,0,.03,M.stone);
+function lantern(n,x,y,z,s){s=s||1;box(n,x-.008*s,x+.008*s,y-.008*s,y+.008*s,z,z+.02*s,M.lamp);hip(n+'Cap',x-.011*s,x+.011*s,y-.011*s,y+.011*s,z+.02*s,.012*s,0,M.iron,M.iron,.003);box(n+'Base',x-.007*s,x+.007*s,y-.007*s,y+.007*s,z-.004,z,M.iron);}
+function rng(seed){let a=seed;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function tree(tag,x,y,seed,sc){
+  const R=rng(seed);let id=0;
+  const br=(a,dir,len,r,depth)=>{
+    const b=[a[0]+dir[0]*len,a[1]+dir[1]*len,a[2]+dir[2]*len];
+    const S=frustum(tag+'_b'+(id++),a,b,r,r*.68,5,M.bark);S.noSupport=true;
+    if(depth>0){const nk=depth>2?2:(R()<.5?2:3);
+      for(let k=0;k<nk;k++){
+        const ang=(.45+R()*.7)*(k%2?1:-1),az=R()*Math.PI*2;
+        let d=[dir[0]+Math.cos(az)*Math.sin(Math.abs(ang))*1.2,dir[1]+Math.sin(az)*Math.sin(Math.abs(ang))*1.2,dir[2]*.8+.22];
+        const l=Math.hypot(d[0],d[1],d[2]);d=[d[0]/l,d[1]/l,d[2]/l];
+        br(b,d,len*(.72+R()*.14),Math.max(r*.68,.0022*sc),depth-1);}}
+  };
+  br([x,y,0],[ (R()-.5)*.25,(R()-.5)*.25,1 ],.085*sc,.0125*sc,4);
+}
+const arch=(w,h,n)=>{const p=[[0,0],[w,0]];const r=w/2,hs=h-r;p.push([w,hs]);for(let i=1;i<n;i++){const th=Math.PI*i/n;p.push([r+r*Math.cos(th),hs+r*Math.sin(th)]);}p.push([0,hs]);return p;};
+/* ---------- the house ---------- */
+function build(){
+  RC.reset();
+  /* ground = shadow catcher clipped to the hex tile */
+  const hx=[[0,1],[.866,.5],[.866,-.5],[0,-1],[-.866,-.5],[-.866,1*0-.5+0]].map(p=>[p[0],p[1],0]);
+  hx[5]=[-.866,-.5,0];hx.length=6;
+  const hex=[[0,-1,0],[.866,-.5,0],[.866,.5,0],[0,1,0],[-.866,.5,0],[-.866,-.5,0]];
+  const g=solid('ground',[{v:hex,mat:M.ground,U:[1,0,0],V:[0,1,0],O:[0,0,0],N:[0,0,1]}]);g.flat=true;
+  const sidingAll=M.siding;
+  /* --- main block --- */
+  plinth('plMain',-.39,.38,-.42,.04);
+  const main=box('main',-.39,.38,-.42,.04,.01,.36,sidingAll);
+  const mYm=-.19,mHalf=.265,mRise=PITCH*mHalf,mZR=.36+mRise;
+  const mainRoofZ=y=>mZR-PITCH*Math.abs(y-mYm);
+  const mainRoof=gable('mainRoof','x',-.455,.075,.36,mRise,-.39,.41,M.slate,M.trim,M.siding);
+  /* wall decals on the front */
+  const mf=main.names.front.decals;
+  mf.push(corners(-.39,.38,.009),band(.176,.19,TRIM),band(.345,.36,TRIM));
+  [[-.315,0],[-.205,0],[.205,0],[.315,0]].forEach(([x],i)=>{mf.push(gothic(x,.052,.05,.085,{shut:i===0||i===3}));});
+  mf.push(gothic(-.315,.212,.05,.118,{shut:true}),gothic(-.205,.212,.05,.118,{lit:true,shut:true}),gothic(.205,.212,.05,.118,{shut:true}),gothic(.315,.212,.05,.118,{lit:true,shut:true}));
+  /* --- entrance pavilion --- */
+  plinth('plPav',-.14,.14,-.14,.09);
+  const pav=box('pav',-.14,.14,-.14,.09,.01,.36,sidingAll);
+  const pRise=PITCH*.17;
+  const pavRoof=gable('pavRoof','y',-.17,.17,.36,pRise,-.17,.12,M.slate,M.trim,M.siding);
+  const pf=pav.names.front.decals;
+  pf.push(corners(-.14,.14,.009),band(.176,.19,TRIM),band(.345,.36,TRIM));
+  pf.push(door(0,.033,.07,.118),gothic(0,.212,.07,.125,{lit:true,trim:.007}));
+  const pc=pavRoof.names.cap1.decals;pc.push(rakeTrim(-.17,.17,.36,.36+pRise,.011),gothic(0,.385,.042,.09,{louver:true,trim:.005,transom:false}));
+  /* --- veranda wings (deck, posts, rails, slate roof) --- */
+  box('deck',-.385,.385,.04,.097,0,.033,M.floor);
+  [-1,1].forEach(sd=>{
+    const xa=sd<0?-.39:.135,xb=sd<0?-.135:.39;
+    const yb=.035,yf=.097,zb=.195,zf=.172,th=.012;
+    const poly=[[yb,zb-th],[yf,zf-th],[yf,zf],[yb,zb]];
+    const vr=extrude('vRoof'+sd,poly,'x',xa,xb,(i)=>{if(i===2)return{mat:M.slateD,rake:true,name:'top'};return{mat:M.trim,name:'e'+i};},{capMat:M.trim});
+    const xs=sd<0?[-.375,-.26,-.152]:[.152,.26,.375];
+    xs.forEach((xp,i)=>box('post'+sd+i,xp-.006,xp+.006,.083,.095,.033,.168,M.trim));
+    for(let i=0;i<2;i++){const x0=xs[i]+.006,x1=xs[i+1]-.006;
+      box('rail'+sd+i,x0,x1,.086,.092,.078,.085,M.trim);box('rail2'+sd+i,x0,x1,.086,.092,.040,.046,M.trim);
+      const n=Math.max(1,Math.round((x1-x0)/.019));for(let k=0;k<n;k++){const xc=x0+(k+.5)*(x1-x0)/n;box('bal'+sd+i+'_'+k,xc-.0022,xc+.0022,.0875,.0905,.044,.080,M.iron);}}
+  });
+  /* steps */
+  box('step1',-.075,.075,.095,.13,0,.012,M.stone);box('step2',-.075,.075,.095,.112,.0105,.022,M.stoneL);
+  lantern('lanL',-.068,.097,.1,1);lantern('lanR',.068,.097,.1,1);
+  /* --- tower --- */
+  plinth('plTower',-.72,-.38,-.28,.08);
+  const tower=box('tower',-.72,-.38,-.28,.08,.01,.52,sidingAll);
+  const tf=tower.names.front.decals;
+  tf.push(corners(-.72,-.38,.009),band(.176,.19,TRIM),band(.355,.368,TRIM),band(.5,.52,TRIM));
+  tf.push(gothic(-.55,.05,.055,.09,{shut:true}),gothic(-.55,.208,.06,.12,{lit:true,shut:true}),gothic(-.55,.385,.05,.095,{louver:true}));
+  const tRise=.37;
+  hip('towerRoof',-.76,-.34,-.32,.12,.52,tRise,0,M.slate,M.trim,.014);
+  frustum('towerFinial',[-.55,-.10,.52+tRise-.01],[-.55,-.10,1.0],.0055,.0014,6,M.iron);
+  frustum('towerBall',[-.55,-.10,.905+0.0],[-.55,-.10,.915],.011,.011,6,M.iron).noSupport=true;
+  /* --- wing --- */
+  plinth('plWing',.37,.72,-.28,.02);
+  const wing=box('wing',.37,.72,-.28,.02,.01,.28,sidingAll);
+  const wRise=PITCH*.205;
+  const wingRoof=gable('wingRoof','y',.34,.75,.28,wRise,-.31,.05,M.slate,M.trim,M.siding);
+  const wf=wing.names.front.decals;wf.push(corners(.37,.72,.009),band(.176,.19,TRIM),gothic(.545,.075,.06,.12,{shut:true}));
+  wingRoof.names.cap1.decals.push(rakeTrim(.34,.75,.28,.28+wRise,.011),gothic(.545,.3,.04,.085,{lit:true,trim:.005,transom:false}));
+  /* chimneys */
+  const chim=(n,x,y,zb,zt,w)=>{box(n,x-w,x+w,y-w,y+w,zb,zt,M.stone);box(n+'Cap',x-w*1.28,x+w*1.28,y-w*1.28,y+w*1.28,zt,zt+.022,M.stoneL);box(n+'Flue',x-w*.55,x+w*.55,y-w*.55,y+w*.55,zt+.0215,zt+.026,M.iron);};
+  chim('chimW',.655,-.18,.2,.66,.032);chim('chimA',-.21,-.31,.46,.86,.03);chim('chimB',.23,-.33,.43,.80,.03);
+  /* --- dormers --- */
+  [-1,1].forEach(sd=>{
+    const xc=sd*.265;
+    const dw=box('dorm'+sd,xc-.04,xc+.04,-.20,0,.40,.56,sidingAll);
+    const dr=gable('dormRoof'+sd,'y',xc-.06,xc+.06,.56,PITCH*.06,-.20,.03,M.slate,M.trim,M.siding);
+    dw.names.front.decals.push(corners(xc-.04,xc+.04,.007),gothic(xc,.462,.04,.085,{lit:sd<0,trim:.005,transom:false}));
+    dr.names.cap1.decals.push(rakeTrim(xc-.06,xc+.06,.56,.56+PITCH*.06,.009));
+  });
+  /* --- cupola --- */
+  const cup=box('cupola',-.065,.065,-.255,-.125,.55,.72,sidingAll);
+  [-.04,0,.04].forEach(x=>cup.names.front.decals.push(gothic(x,.628,.026,.07,{trim:.004,transom:false,louver:false})));
+  cup.names.front.decals.push(corners(-.065,.065,.006),band(.708,.72,TRIM));
+  hip('cupolaRoof',-.085,.085,-.275,-.105,.72,.125,0,M.slate,M.trim,.012);
+  frustum('cupFinial',[0,-.19,.84],[0,-.19,.93],.0045,.0012,6,M.iron);
+  /* --- iron cresting on the main ridge --- */
+  box('ridgeBar',-.388,.405,-.1935,-.1865,mZR-.001,mZR+.005,M.iron);
+  for(let x=-.37;x<=.395;x+=.03){if(Math.abs(x)<.095)continue;frustum('crest'+x.toFixed(2),[x,-.19,mZR+.004],[x,-.19,mZR+.034],.0055,.0009,4,M.iron);}
+  /* --- fence, gate, lamps, path --- */
+  const FY=.50;
+  const pillar=(n,x,h,lamp)=>{box(n,x-.0175,x+.0175,FY-.0175,FY+.0175,0,h,M.stone);box(n+'Base',x-.021,x+.021,FY-.021,FY+.021,0,.022,M.stoneL);hip(n+'Cap',x-.023,x+.023,FY-.023,FY+.023,h,.016,0,M.stoneL,M.stoneL,.006);if(lamp)lantern(n+'Lamp',x,FY,h+.016,1.0);};
+  pillar('pilL',-.68,.1,false);pillar('pilR',.68,.1,false);pillar('gateL',-.085,.12,true);pillar('gateR',.085,.12,true);
+  const fenceRun=(n,x0,x1)=>{box(n+'Top',x0,x1,FY-.0025,FY+.0025,.066,.074,M.iron);box(n+'Bot',x0,x1,FY-.0025,FY+.0025,.016,.024,M.iron);
+    const cnt=Math.max(2,Math.round((x1-x0)/.026));for(let k=0;k<cnt;k++){const x=x0+(k+.5)*(x1-x0)/cnt;box(n+'B'+k,x-.0025,x+.0025,FY-.0015,FY+.0015,.02,.072,M.iron);frustum(n+'S'+k,[x,FY,.072],[x,FY,.092],.0042,.0008,4,M.iron);}};
+  fenceRun('fL',-.6625,-.1025);fenceRun('fR',.1025,.6625);fenceRun('fG',-.0675,.0675);
+  [-.11,.11].forEach((x,i)=>{const y=.36;frustum('lampPost'+i,[x,y,0],[x,y,.11],.0045,.0035,6,M.iron);lantern('lampL'+i,x,y,.11,1.15);});
+  box('path',-.05,.05,.13,.478,0,.003,M.gravel);
+  /* --- gravestones --- */
+  [[.30,.34,.03,.045],[.40,.40,.032,.052],[.49,.33,.028,.04],[.57,.41,.03,.044],[.35,.25,.026,.036]].forEach(([x,y,w,h],i)=>{
+    extrude('tomb'+i,arch(w,h,6),'y',y,y+.008,()=>({mat:M.tomb}),{capMat:M.tomb});
+  });
+  /* the arch polygons are in local x; shift them to world x */
+  /* trees */
+  tree('treeL',-.60,.33,7,1.15);tree('treeR',.63,.20,19,.9);
+  return{mainRoofZ};
+}
+return{build,hexIn,M};
+})();
+
+      HM.build();
+      const cache = {};
+      function drawHauntedMansion(ctx, cx, cy, R, o) {
+        o = o || {};
+        const pr = Math.min(2, window.devicePixelRatio || 1) || 1;
+        const k = R + '@' + pr;
+        if (!cache[k]) cache[k] = RC.render(RC.CAM_GAME, { R, pr, ss: 2, pad: 6 });
+        const s = cache[k];
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (o.flip) ctx.scale(-1, 1);
+        ctx.drawImage(s.canvas, -s.ox / pr, -s.oy / pr, s.W / pr, s.H / pr);
+        ctx.restore();
+      }
+      return { draw: drawHauntedMansion };
+    })(),
     legendary_mine_train: (() => {
 
 

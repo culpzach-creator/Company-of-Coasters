@@ -1,5 +1,6 @@
-(function() {
-"use strict";
+const GUEST_SERVICES_FACILITY_ART = (() => {
+
+
 /* ===== core (shared by every pack) ===== */
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function shade(hex, amt){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=n&255;const f=c=>Math.round(amt<0?c*(1+amt):c+(255-c)*amt);return `rgb(${f(r)},${f(g)},${f(b)})`;}
@@ -342,5 +343,9 @@ function bakeGuestServices(theme,R,opts){opts=opts||{};const th=guestServicesThe
   return GS_BAKE_CACHE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
 function drawGuestServicesBaked(ctx,cx,cy,sprite){ctx.drawImage(sprite.canvas,cx-sprite.ox,cy-sprite.oy,sprite.w,sprite.h);}
 function guestServicesFootprint(R,theme,opts){return bakeGuestServices(theme,R,opts).bbox;}
+
+const $=id=>document.getElementById(id);
+const RTHEMES=[['standard','Unthemed guest services pavilion','#94a3b8','A bright modern pavilion in your accent colour: striped awning over the counter, a roundel "i" sign, a map board and strollers.'],['western','Stage-line and sheriff\'s office','#d9b680','False front with a star badge, teller bars at the window, a wanted-poster board, hitching rail and a wagon wheel.'],['medieval','Guild hall stall','#86b05f','Stone base, tan plaster and timber, open shutters, a shield "i" sign, a bell post and a parchment map.'],['bavarian','Chalet information kiosk','#8fbf68','Painted chalet with heart shutters, flower boxes, scalloped gable boards and a lozenge-painted map board.'],['jungle','Expedition field office','#5c9444','Planked hut, rusted corrugated roof, bamboo awning, a radio mast and a pinned expedition map.'],['tiki','Thatched info hut','#6da04a','Open-air thatch hut with carved totems flanking the window, torches and a bamboo map board.'],['caribbean','Harbourmaster\'s office','#d6c48e','Aqua clapboard, coral shutters, a ship\'s wheel, navy-and-gold sign, rope coils and rum barrels.'],['alps','Visitor hut','#dfe8f2','Log and stone cabin with a snow roof, red heart shutters, skis in the rack and a trail map.'],['gothic','Gatehouse booth','#4a5568','Dark stone, a lantern-lit window with a raised iron grille, finials, a pointed surround and ground fog.'],['classic','Midway information booth','#a4c86e','Candy stripes, a scalloped awning, a bulb-ringed "i" marquee on the roof and balloons.'],['americana','Victorian information pavilion','#c9a98a','Green iron panels on a brick base, a brass-trimmed counter, a clock tower and a gas lamp.'],['space','Modular information pod','#8fa0b6','White module with a dome cap, a wide glowing window, a holographic map panel and a lit sign disc.'],['retro','Retro-future info kiosk','#dfe6ee','White octagon with blue-glass bands, a service window on the front face, a low roof and blue accents only.'],['frontier','Ranger station','#7d9a5a','Peeled logs, a green metal roof, a covered porch counter, a ranger in a hat and a trail-map board.'],['fiesta','Casita booth','#d9b27a','Hot-pink and turquoise plaster, a barrel-tile awning, a talavera-tiled counter and marigold pots.'],['nordic','Longhouse office','#7c9a82','Dark timber, a turf roof with small dragon finials, round shields, torches and a carved map board.']];
 window.GUEST_SERVICES_FACILITY_ART = { draw: drawGuestServices, drawBaked: drawGuestServicesBaked, bake: bakeGuestServices, footprint: guestServicesFootprint };
+return window.GUEST_SERVICES_FACILITY_ART;
 })();

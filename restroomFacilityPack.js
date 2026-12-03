@@ -1,4 +1,6 @@
-(function(){
+const RESTROOM_FACILITY_ART = (() => {
+
+
 /* ===== core (shared by every pack) ===== */
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function shade(hex, amt){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=n&255;const f=c=>Math.round(amt<0?c*(1+amt):c+(255-c)*amt);return `rgb(${f(r)},${f(g)},${f(b)})`;}
@@ -347,5 +349,9 @@ function bakeRestroom(theme,R,opts){opts=opts||{};const th=restroomTheme(theme),
   return RESTROOM_BAKE_CACHE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
 function drawRestroomBaked(ctx,cx,cy,sprite){ctx.drawImage(sprite.canvas,cx-sprite.ox,cy-sprite.oy,sprite.w,sprite.h);}
 function restroomFootprint(R,theme,opts){return bakeRestroom(theme,R,opts).bbox;}
-window.RESTROOM_FACILITY_ART={draw:drawRestroom,drawBaked:drawRestroomBaked,bake:bakeRestroom};
+
+const $=id=>document.getElementById(id);
+const RTHEMES=[['standard','Unthemed park restroom','#94a3b8','A bright modern block in your accent colour: two doors with round pictogram plaques, louvres, roof vents and a fountain.'],['western','Western privy house','#d9b680','Weathered board-and-batten with crescent-moon plank doors, hand-painted signs, a hand pump and a water trough.'],['medieval','Medieval stone privy','#86b05f','Coursed stone, arched oak doors with iron straps, heraldic shield signs, a maroon roof, banner and well.'],['bavarian','Bavarian Häuschen','#8fbf68','Blue lozenge doors with heart cut-outs, round plaques, scalloped gable boards and flower boxes.'],['jungle','Jungle outpost latrine','#5c9444','Planked walls, bamboo-and-louvre doors, a rusted corrugated lean-to roof, vines and a rain barrel.'],['tiki','Tiki hut','#6da04a','Thatched roof, woven bamboo walls, carved tiki door posts, torches and a coconut-bowl basin.'],['caribbean','Caribbean cottage','#d6c48e','Aqua clapboard, coral louvred doors, navy-and-gold plaques, a shingled roof, rum barrels and a pirate pennant.'],['alps','Alpine log cabin','#dfe8f2','Log walls, heart cut-out doors, a snow roof with icicles, a woodpile, snow drifts and a pine.'],['gothic','Gothic crypt convenience','#4a5568','Dark stone, lancet-arched iron doors, glowing slit windows, corner buttresses with finials and ground fog.'],['classic','Midway comfort booth','#a4c86e','Candy-striped walls, scalloped door awnings, a bulb-lit marquee board with a star.'],['americana','Victorian iron kiosk','#c9a98a','Brick base, green cast-iron panels, gold-leaf pictograms, a bracketed cornice, slate roof, cupola and gas lamp.'],['space','Habitat pods','#8fa0b6','Two white pods linked by a corridor, round airlock doors, glowing pictogram discs and a blue light strip.'],['retro','Retro-future kiosk','#dfe6ee','A small white octagon with blue-glass bands, glowing blue pictogram discs, a flat blue-rimmed roof and a mast.'],['frontier','Frontier log privy','#7d9a5a','Peeled logs, plank doors, a green metal roof, firewood and a rain barrel.'],['fiesta','Fiesta casita block','#d9b27a','Hot-pink and turquoise plaster, arched doors with barrel-tile awnings, sugar-skull plaques and marigold pots.'],['nordic','Viking privy hall','#7c9a82','Dark timber, a turf roof, carved door posts, rune-shield plaques and small dragon finials.']];
+window.RESTROOM_FACILITY_ART = { draw: drawRestroom, drawBaked: drawRestroomBaked, bake: bakeRestroom, footprint: restroomFootprint };
+return window.RESTROOM_FACILITY_ART;
 })();

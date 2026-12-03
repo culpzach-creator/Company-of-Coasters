@@ -216,9 +216,14 @@ const ADVISOR_CATALOG = [
   {
     id: "technical",
     name: "Technical Advisor",
-    title: "Maintenance & Capacity Auditor",
+    title: "Chief Mechanic Recruiter",
     image: "Images/technical_advisor.jpg",
-    description: "Audits ride aging, maintenance traps, and facility coverage bottlenecks." 
+    description: "Hire a junior, senior or expert mechanic. When a ride suffers an unexpected breakdown or needs maintenance, your mechanic may fix it before it disrupts the park.",
+    tiers: [
+      { id: "junior", name: "Junior Mechanic", costMult: 2 / 3, fixChance: 1 / 10 },
+      { id: "senior", name: "Senior Mechanic", costMult: 1, fixChance: 1 / 7 },
+      { id: "expert", name: "Expert Mechanic", costMult: 1.3, fixChance: 1 / 4 }
+    ]
   },
   {
     id: "financial",
@@ -230,9 +235,9 @@ const ADVISOR_CATALOG = [
   {
     id: "creative",
     name: "Creative Advisor",
-    title: "Land & Guest Experience Director",
+    title: "Legendary Ride Blueprint Designer",
     image: "Images/creative_advisor.jpg",
-    description: "Audits themed land utilization, scenery tier mismatches, ride category balance, and duplicate ride boredom."
+    description: "Each year there is a 1 in 15 chance your team drafts a blueprint for a Legendary ride, unlocking it for your chain to build once."
   }
 ];
 
@@ -463,6 +468,33 @@ const LEGENDARY_RIDE_CATALOG = [
     unlockModelId: "mine_train",
     occupiesModelId: "mine_train",
     uniqueGameWide: true
+  },
+  {
+    id: "legendary_giga",
+    name: "Legendary Giga Coaster",
+    era: "advanced",
+    subType: "thrill",
+    cost: 80,
+    points: 40,
+    spaces: 3,
+    tileShape: "line",
+    lifespan: 30,
+    unlockModelId: "giga",
+    occupiesModelId: "giga",
+    uniqueGameWide: true
+  },
+  {
+    id: "legendary_haunted_mansion",
+    name: "Legendary Haunted Mansion",
+    era: "modern",
+    subType: "family",
+    cost: 80,
+    points: 40,
+    spaces: 1,
+    lifespan: 30,
+    unlockModelId: "dark_ride",
+    occupiesModelId: "dark_ride",
+    uniqueGameWide: true
   }
 ];
 
@@ -475,7 +507,7 @@ const RAW_COASTERS = [
   ["swinging","Swinging Coaster","steel","classic",15,6.0,1,2200,4000,100,.25,70,170,10,.25,false,0,0,0,false],
   ["spinning_coaster","Spinning Coaster","steel","modern",20,7.0,2,1800,3500,100,.5,60,130,10,.5,false,0,0,0,false],
   ["modern_wood","Modern Wood","wood","modern",20,7.0,3,2800,5000,100,.5,90,160,10,.5,false,0,0,0,false],
-  ["legendary_wood","Legendary Wood Coaster","wood","advanced",25,11.0,4,4000,8000,100,1,120,240,10,.5,true,0,20,1,false],
+  ["legendary_wood","Legendary Wood Coaster","wood","advanced",25,11.0,0,4000,8000,100,1,120,240,10,.5,true,0,20,1,false],
   ["modern_looper","Modern Looper","steel","modern",20,9.0,3,3200,5000,100,1,130,210,10,1,true,4,20,1,false],
   ["invert","Inverted Coaster","steel","modern",20,8.5,3,2500,4000,100,1,110,170,10,1,true,3,20,1,false],
   ["dive","Dive Coaster","steel","modern",20,10.0,2,2000,5000,100,1,150,350,10,1,true,2,20,1,false],
@@ -490,7 +522,6 @@ const RAW_COASTERS = [
   ["advanced_wood","Advanced Wood","wood","advanced",25,11.0,4,4000,8000,100,1,120,240,10,.5,true,0,20,1,false],
   ["steel_hybrid","Steel Hybrid Coaster","steel","advanced",25,9.0,3,3200,5000,100,1,130,210,10,1,true,4,20,1,true],
   ["giga","Giga Coaster","steel","advanced",25,16.0,4,4500,7000,100,1,310,370,10,1,true,0,20,1,false],
-  ["strata","Strata Coaster","steel","advanced",25,20.0,7,4500,8000,200,1,420,500,10,2,true,0,20,1,false],
   ["axis","Axis Coaster","steel","advanced",25,12.0,7,2200,4000,100,1,150,250,20,1,true,3,20,1,false],
   ["exa","EXA Coaster","steel","advanced",25,25.0,10,5000,10000,100,2,600,600,20,3,true,0,20,1,false]
 ];
@@ -516,11 +547,11 @@ const COASTER_STAT_CURVE_BY_MODEL = {
   boomerang: "inverted", wing: "inverted", "4d_coaster": "inverted", hyper: "hyper",
   launch: "launch", hydro_launch: "launch", advanced_wood: "modern_wood",
   legendary_wood: "modern_wood", power_splash: "launch",
-  steel_hybrid: "hybrid", giga: "giga", strata: "giga", axis: "steel_looper", exa: "giga"
+  steel_hybrid: "hybrid", giga: "giga", axis: "steel_looper", exa: "giga"
 };
 const NON_INVERTING_COASTER_IDS = new Set([
   "mine_train", "classic_wood", "wild_mouse", "spinning_coaster", "modern_wood", "advanced_wood",
-  "legendary_wood", "power_splash", "classic_hyper", "hyper", "giga", "strata", "exa"
+  "legendary_wood", "power_splash", "classic_hyper", "hyper", "giga", "exa"
 ]);
 
 const COASTER_CATALOG = RAW_COASTERS.map(c => {
@@ -531,6 +562,7 @@ const COASTER_CATALOG = RAW_COASTERS.map(c => {
     spaces: ["boomerang", "power_splash", "wild_mouse"].includes(c[0]) ? 1 :
       ["giga", "exa", "legendary_wood"].includes(c[0]) ? 3 : 2,
     ...( ["giga", "exa", "legendary_wood"].includes(c[0]) ? { tileShape: "line" } : {}),
+    ...(c[0] === "legendary_wood" ? { legendary: true } : {}),
     baseLen: c[7], initialSliderMaxLen: c[8], lenStep: 250, baseHeight: c[11], initialSliderMaxHeight: c[12], heightStep: 10,
     canInvert: c[15] && !NON_INVERTING_COASTER_IDS.has(c[0]), baseInv: c[16], initialSliderMaxInv: c[17],
     statCurve: { ...statCurve, baseH: c[11], baseL: c[7], baseI: c[16], canInvert: c[15] && !NON_INVERTING_COASTER_IDS.has(c[0]) }
@@ -549,14 +581,14 @@ const MANUFACTURERS = {
     id: "intramax", name: "Intramax", origin: "Switzerland",
     costMod: 0, issueMod: 0.05, capMult: 1.0, capRound: "ceil", pointsMod: 0.03,
     smoothnessRule: "normal", desc: "+3% Ride Points • +5% Issue Chance",
-    coasters: ["launch", "hyper", "giga", "strata", "exa", "hydro_launch", "power_splash", "invert", "modern_looper", "mine_train"],
+    coasters: ["launch", "hyper", "giga", "exa", "hydro_launch", "power_splash", "invert", "modern_looper", "mine_train"],
     flats: ["drop_tower", "rapids", "log_flume", "flying_theater", "dark_ride"]
   },
   bh: {
     id: "bh", name: "B&H", origin: "Switzerland",
     costMod: 0.20, issueMod: -0.20, capMult: 1.5, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "normal", desc: "+20% Cost • -20% Issue Chance • 1.5x Capacity",
-    coasters: ["flying", "dive", "wing", "hyper", "giga", "invert", "strata", "modern_looper"],
+    coasters: ["flying", "dive", "wing", "hyper", "giga", "invert", "modern_looper"],
     flats: []
   },
   gerstmann: {
@@ -564,7 +596,7 @@ const MANUFACTURERS = {
     costMod: 0, issueMod: 0, capMult: 1.0, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "normal", desc: "Standard Baseline Engineering",
     coasters: ["launch", "modern_looper", "dive", "spinning_coaster"],
-    flats: ["air_race", "flyer"]
+    flats: ["air_race", "flyer", "sky_fly"]
   },
   macht: {
     id: "macht", name: "Macht", origin: "Germany",
@@ -584,7 +616,7 @@ const MANUFACTURERS = {
     id: "rmc", name: "Rusty Mountain", origin: "USA",
     costMod: -0.20, issueMod: 0.10, capMult: 0.6, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "always_smooth", desc: "All Rides Smooth • -20% Cost • 0.6x Capacity • +10% Issue Chance",
-    coasters: ["steel_hybrid", "advanced_wood", "legendary_wood"],
+    coasters: ["steel_hybrid", "advanced_wood"],
     flats: []
   },
   sankyo: {
@@ -600,7 +632,7 @@ const MANUFACTURERS = {
     issueModAfterTurn: 15, issueModAfterTurnValue: 0.25,
     smoothnessRule: "normal", desc: "Standard ride specifications • +25% Issue Chance after Turn 15",
     coasters: ["classic_looper", "classic_hyper", "wild_mouse", "swinging", "boomerang", "4d_coaster"],
-    flats: ["log_flume", "rapids"]
+    flats: ["log_flume", "rapids", "river_cruise"]
   },
   lawson: {
     id: "lawson", name: "Lawson", origin: "USA",
@@ -635,14 +667,14 @@ const MANUFACTURERS = {
     costMod: 0, issueMod: 0, capMult: 1.0, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "no_fine", roughPointsMod: -0.15, smoothPointsMod: 0.15,
     desc: "No Fine Rides • -15% Rough Points • +15% Smooth Points",
-    coasters: ["classic_wood", "modern_wood", "advanced_wood", "legendary_wood"],
+    coasters: ["classic_wood", "modern_wood", "advanced_wood"],
     flats: []
   },
   gtc: {
     id: "gtc", name: "GTC", origin: "USA",
     costMod: 0, issueMod: 0, capMult: 1.0, capRound: "ceil", pointsMod: 0,
     smoothnessRule: "no_rough", desc: "No Rough Rides",
-    coasters: ["classic_wood", "modern_wood", "advanced_wood", "legendary_wood"],
+    coasters: ["classic_wood", "modern_wood", "advanced_wood"],
     flats: []
   }
 };
@@ -667,7 +699,8 @@ const RIDE_CAPACITIES = {
   "4d_coaster": { cycleRiders: 20, parkCapacity: 520 },
   hyper: { cycleRiders: 32, parkCapacity: 680 },
   giga: { cycleRiders: 48, parkCapacity: 750 },
-  strata: { cycleRiders: 24, parkCapacity: 640 },
+  legendary_giga: { cycleRiders: 48, parkCapacity: 750 },
+  legendary_haunted_mansion: { cycleRiders: 16, parkCapacity: 400 },
   exa: { cycleRiders: 54, parkCapacity: 820 },
   crazy_bus: { cycleRiders: 12, parkCapacity: 220 },
   flyer: { cycleRiders: 16, parkCapacity: 260 },
@@ -784,9 +817,9 @@ const WEENIE_CATALOG = [
   { id: "jurassic_center", name: "Jurassic Visitor Center", themeId: "jurassic", newLandmarkId: "jurassic" },
   { id: "greece_parthenon", name: "Parthenon", themeId: "greece", newLandmarkId: "greece" },
   { id: "rome_temple", name: "Temple of Apollo", themeId: "rome", newLandmarkId: "rome" },
-  { id: "pyramid", name: "Egyptian Pyramid", themeId: null, monumentId: "pyramid" },
-  { id: "sphinx", name: "Egyptian Sphinx", themeId: null, monumentId: "sphinx" },
-  { id: "ziggurat", name: "Babylonian Ziggurat", themeId: null, monumentId: "ziggurat" }
+  { id: "pyramid", name: "Egyptian Pyramid", themeId: "egypt", monumentId: "pyramid" },
+  { id: "sphinx", name: "Egyptian Sphinx", themeId: "egypt", monumentId: "sphinx" },
+  { id: "ziggurat", name: "Babylonian Ziggurat", themeId: "babylon", monumentId: "ziggurat" }
 ].map(weenie => ({ ...weenie, baseCost: 50, techPoints: 25, spaces: 1 }));
 
 // Per-tile scenery costs and points; land upgrades price at 10x these costs.

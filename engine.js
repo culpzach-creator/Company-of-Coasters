@@ -3846,13 +3846,36 @@ function getRiverCruisePlacement(pack, rideTiles, radius) {
   return { centerX, centerY, kind: bestKind };
 }
 
+function getTripleCoasterPlacement(rideTiles) {
+  const [t1, t2, t3] = rideTiles;
+  const dq2 = t2.q - t1.q, dr2 = t2.r - t1.r;
+  const dq3 = t3.q - t1.q, dr3 = t3.r - t1.r;
+  const pairMatches = (a, b) =>
+    (dq2 === a[0] && dr2 === a[1] && dq3 === b[0] && dr3 === b[1]) ||
+    (dq3 === a[0] && dr3 === a[1] && dq2 === b[0] && dr2 === b[1]);
+  const templates = [
+    ["line", [-1, 0], [1, 0]],
+    ["diag", [0, -1], [0, 1]],
+    ["diag-m", [1, -1], [-1, 1]],
+    ["up", [-1, 0], [1, -1]],
+    ["down", [-1, 0], [0, 1]],
+    ["up-m", [1, 0], [0, -1]],
+    ["down-m", [1, 0], [-1, 1]]
+  ];
+  for (const [kind, a, b] of templates) {
+    if (pairMatches(a, b)) return kind;
+  }
+  return "line";
+}
+
 function getCampusFacilityArtwork(role, themeId) {
   const newThemes = ["galactic", "babylon", "egypt", "china", "japan", "jurassic", "greece", "rome"];
   const existing = { restaurant: RESTAURANT_FACILITY_ART, toilets: RESTROOM_FACILITY_ART,
     guest_services: GUEST_SERVICES_FACILITY_ART };
+  const facilityTheme = themeId === "german" ? "bavarian" : themeId === "retro" ? "retro_future" : (themeId || "standard");
   return newThemes.includes(themeId)
     ? { pack: NEW_SPRITE_PACKS.facilities[role], themeId }
-    : { pack: existing[role], themeId: getCampusRideSkinThemeId(themeId) };
+    : { pack: existing[role], themeId: facilityTheme };
 }
 
 function getCampusTileThemePack(themeId) {
@@ -4344,10 +4367,16 @@ function drawParkCampusMap(ctx) {
     const hasMacroLand = macroLandLayers.has(t.landId);
 
     if (t.isTrainStationTile) {
-      const connectedLand = t.rideId && getTrainStationConnectedLand(park, t);
+      const connectedLand = getTrainStationConnectedLand(park, t);
       if (connectedLand) {
         const themePack = getCampusTileThemePack(connectedLand.themeId);
         themePack.drawThemeGround(ctx, t.px, t.py, CAMPUS_HEX_R, themePack.pack, false);
+        const seed = Array.from(`${t.key}:${connectedLand.themeId}:station`).reduce(
+          (value, character) => Math.imul(value ^ character.charCodeAt(0), 16777619) >>> 0,
+          2166136261
+        );
+        const layout = themePack.placeThemeAssets(themePack.pack, 1, CAMPUS_HEX_R, seed);
+        themePack.drawThemeDecals(ctx, t.px, t.py, themePack.pack, layout, 0);
       } else {
         drawCampusHexPolygon(ctx, t.px, t.py, CAMPUS_HEX_R);
         ctx.fillStyle = "#8fbf68";
@@ -4380,9 +4409,15 @@ function drawParkCampusMap(ctx) {
             themePack.pack.assets[asset.id].draw(ctx, t.px + asset.x, t.py + asset.y, layout.u, asset.v, 0));
         }
       }
-    } else if (!hasMacroLand && t.isEntrance) {
+    } else if (t.isEntrance) {
       const entranceThemePack = getCampusTileThemePack(entranceThemeId);
       entranceThemePack.drawThemeGround(ctx, t.px, t.py, CAMPUS_HEX_R, entranceThemePack.pack, false);
+      const seed = Array.from(`${t.key}:${entranceThemeId}:entrance`).reduce(
+        (value, character) => Math.imul(value ^ character.charCodeAt(0), 16777619) >>> 0,
+        2166136261
+      );
+      const layout = entranceThemePack.placeThemeAssets(entranceThemePack.pack, 1, CAMPUS_HEX_R, seed);
+      entranceThemePack.drawThemeDecals(ctx, t.px, t.py, entranceThemePack.pack, layout, 0);
     } else if (!hasMacroLand && !wildernessLandLayers.has(t.landId)) {
       drawCampusHexPolygon(ctx, t.px, t.py, CAMPUS_HEX_R);
       if (t.state === "woods" || t.state === "locked") {
@@ -4399,7 +4434,7 @@ function drawParkCampusMap(ctx) {
 
     if (t.isEntrance) {
       queueSprite(t.py, () => drawParkEntrance(ctx, t.px, t.py, CAMPUS_HEX_R * 0.9, {
-        theme: getCampusRideSkinThemeId(entranceThemeId), tile: false, t: getCampusAnimationMilliseconds() / 1000
+        theme: entranceThemeId, tile: false, t: getCampusAnimationMilliseconds() / 1000
       }));
     } else if ((t.state === "woods" || t.state === "locked") &&
         !wildernessLandLayers.has(t.landId)) {
@@ -4518,7 +4553,8 @@ function drawParkCampusMap(ctx) {
         const t3 = tileByKey.get(r.tertiaryTileKey);
         const rideTiles = [t1, t2, t3].filter(Boolean);
         const pack = IMPORTED_RIDE_SPRITE_PACKS.tracked[r.modelId] ||
-          IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId];
+          IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId] ||
+          IMPORTED_RIDE_SPRITE_PACKS.legendary[r.modelId];
         if (rideTiles.length === 3 && pack) {
           ctx.save();
           if (r.modelId === "river_cruise") {
@@ -4535,9 +4571,7 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               0, CAMPUS_HEX_R * 1.55);
           } else {
-            const orientation = getMultiTileRideOrientation(t1, t2);
-            const kind = orientation === "side" ? "line" :
-              orientation === "NE-SW" ? "diag-m" : "diag";
+            const kind = getTripleCoasterPlacement(rideTiles);
             drawImportedRideSprite(ctx, pack, t1.px, t1.py, CAMPUS_HEX_R, {
               ...skinOptions,
               kind,
@@ -4719,9 +4753,8 @@ function drawParkCampusMap(ctx) {
       } else {
         // 1-Hex Flat Ride or Facility
         ctx.save();
-        const importedPack = r.category === "coaster"
-          ? IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId]
-          : null;
+        const importedPack = IMPORTED_RIDE_SPRITE_PACKS.legendary[r.modelId] ||
+          (r.category === "coaster" ? IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId] : null);
         if (importedPack) {
           drawImportedRideSprite(ctx, importedPack, t1.px, t1.py, CAMPUS_HEX_R, {
             ...skinOptions,
@@ -4784,12 +4817,13 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               t1.px, t1.py + CAMPUS_HEX_R * 0.62);
           } else if (r.facilityRole === "theater") {
-            const themedTheater = NEW_WORLD_THEATER_PACKS[zone?.themeId || park.themeId];
+            const theaterTheme = zone?.themeId || park.themeId;
+            const themedTheater = NEW_WORLD_THEATER_PACKS[theaterTheme];
             drawMirroredFacilitySprite(ctx, t1.px, r.mirrored, () =>
               themedTheater
                 ? themedTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R * FACILITY_SPRITE_SCALE, { t: 0.4 })
                 : drawTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-                  ...skinOptions, tile: false, flip: !!r.mirrored
+                  ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, flip: !!r.mirrored
                 }));
             ctx.fillStyle = "#0f172a";
             ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -4806,15 +4840,22 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`+${RIDE_SCENERY_TIERS[effR].points}p`, t1.px, t1.py + 12);
           }
         } else if (r.modelId === "stage_show") {
-          const themedTheater = rideThemeTier >= 3 && NEW_WORLD_THEATER_PACKS[zone?.themeId || park.themeId];
-          drawSpriteWithLabels(themedTheater || SPRITE_SKIN_PACKS.rides.stage_show, t1.px, t1.py,
-            CAMPUS_HEX_R * 0.9, { ...skinOptions, tile: false, t: getCampusAnimationMilliseconds() / 1000 });
+          const theaterTheme = zone?.themeId || park.themeId;
+          const themedTheater = rideThemeTier >= 3 && NEW_WORLD_THEATER_PACKS[theaterTheme];
+          if (themedTheater) {
+            drawSpriteWithLabels(themedTheater, t1.px, t1.py,
+              CAMPUS_HEX_R * 0.9, { ...skinOptions, tile: false, t: getCampusAnimationMilliseconds() / 1000 });
+          } else {
+            drawTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
+              ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, t: getCampusAnimationMilliseconds() / 1000
+            });
+          }
           ctx.fillStyle = "#0f172a";
           ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
           ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, t1.px, t1.py + CAMPUS_HEX_R * 0.62);
         } else if (r.modelId === "flying_theater") {
           drawFlyingTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-            accent: accentColor, name: r.name
+            accent: accentColor, name: r.name, theme: zone?.themeId || park.themeId, rideThemeTier, tile: false
           });
           ctx.fillStyle = "#0f172a";
           ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -4848,10 +4889,19 @@ function drawParkCampusMap(ctx) {
           ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, t1.px, t1.py + CAMPUS_HEX_R * 0.62);
         } else if (r.isTrainStation) {
           const stationLand = getTrainStationConnectedLand(park, t1);
-          TRAIN_STATION_ART.draw(ctx, t1.px, t1.py, CAMPUS_HEX_R * 0.9, {
-            accent: stationLand?.color || accentColor,
-            themeId: NEW_WORLD_SKIN_FALLBACKS[stationLand?.themeId || park.themeId] || stationLand?.themeId || park.themeId, rideThemeTier: 3, tile: false
-          });
+          const stationThemeId = stationLand?.themeId || park.themeId;
+          if (typeof NEW_LAND_TRAIN_STATIONS !== "undefined" && NEW_LAND_TRAIN_STATIONS.themes.includes(stationThemeId)) {
+            NEW_LAND_TRAIN_STATIONS.draw(ctx, t1.px, t1.py, CAMPUS_HEX_R * 0.9, {
+              theme: stationThemeId, accent: stationLand?.color || accentColor, tile: false
+            });
+          } else {
+            const trainSkin = stationThemeId === "german" ? "bavarian"
+              : stationThemeId === "retro" ? "retro_future" : stationThemeId;
+            TRAIN_STATION_ART.draw(ctx, t1.px, t1.py, CAMPUS_HEX_R * 0.9, {
+              accent: stationLand?.color || accentColor,
+              themeId: trainSkin, rideThemeTier: 3, tile: false
+            });
+          }
           ctx.fillStyle = "#0f172a";
           ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
           ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, t1.px, t1.py + CAMPUS_HEX_R * 0.62);
@@ -5502,22 +5552,43 @@ function getRestaurantMealPricingState(park, restaurant) {
   };
 }
 
-function getAdvisorAnnualSalary(player, advisorId) {
+const ADVISOR_BLUEPRINT_CHANCE = 1 / 15;
+
+function getMechanicTier(tierId) {
+  const tiers = ADVISOR_CATALOG.find(advisor => advisor.id === "technical").tiers;
+  return tiers.find(tier => tier.id === tierId) || tiers.find(tier => tier.id === "senior");
+}
+
+function getAdvisorAnnualSalary(player, advisorId, tierId = null) {
   const turnIndex = Math.max(1, Number(gameState.year) || 1);
   const parkCount = Math.max(0, (player?.parks?.length || 1) - 1);
-  return +(0.60 + (turnIndex * 0.08) + (parkCount * 0.20)).toFixed(2);
+  const baseSalary = 0.60 + (turnIndex * 0.08) + (parkCount * 0.20);
+  const tierMult = advisorId === "technical"
+    ? getMechanicTier(tierId || getAdvisorState(player, advisorId)?.tier).costMult
+    : 1;
+  return +(baseSalary * tierMult).toFixed(2);
+}
+
+function tryMechanicFix(player, ride, park) {
+  const advisor = getAdvisorState(player, "technical");
+  if (!advisor?.hired) return false;
+  const tier = getMechanicTier(advisor.tier);
+  if (Math.random() >= tier.fixChance) return false;
+  addLog(`${player.ceoName}'s ${tier.name} fixed a problem on ${ride.name} at ${park.name} before it disrupted the park.`);
+  return true;
 }
 
 function getAdvisorState(player, advisorId) {
   return (player?.advisors || []).find(advisor => advisor.id === advisorId) || null;
 }
 
-function hireAdvisor(advisorId) {
+function hireAdvisor(advisorId, tierId = null) {
   const player = gameState.players[gameState.activePlayerIdx];
   if (!player) return;
   const advisor = getAdvisorState(player, advisorId);
   if (!advisor || advisor.hired) return;
-  const salary = getAdvisorAnnualSalary(player, advisorId);
+  if (advisorId === "technical") tierId = getMechanicTier(tierId).id;
+  const salary = getAdvisorAnnualSalary(player, advisorId, tierId);
   if (player.cash < salary) {
     addLog(`${player.ceoName} cannot afford ${advisor.name} (${salary.toFixed(2)}M).`);
     return;
@@ -5525,8 +5596,10 @@ function hireAdvisor(advisorId) {
   advisor.hired = true;
   advisor.turnsRemaining = 3;
   advisor.lastReportYear = gameState.year;
-  advisor.latestReport = `${advisor.name} is on contract and awaiting the next tri-annual audit.`;
-  addLog(`${player.ceoName} hired ${advisor.name} on a three-year contract at $${salary.toFixed(2)}M per year.`);
+  if (advisorId === "technical") advisor.tier = tierId;
+  const hireTitle = advisorId === "technical" ? getMechanicTier(tierId).name : advisor.name;
+  advisor.latestReport = advisorId === "financial" ? `${advisor.name} is on contract and awaiting the next tri-annual audit.` : "";
+  addLog(`${player.ceoName} hired ${hireTitle} on a three-year contract at $${salary.toFixed(2)}M per year.`);
   renderAll();
 }
 
@@ -5609,8 +5682,9 @@ function generateAdvisorAuditReport(player, advisorId) {
 
 function processAdvisorReportsForPlayer(player) {
   const reports = [];
+  if (getAdvisorState(player, "creative")?.hired) rollLegendaryBlueprint(player);
   for (const advisor of player.advisors || []) {
-    if (!advisor.hired) continue;
+    if (!advisor.hired || advisor.id !== "financial") continue;
     const lastYear = Number(advisor.lastReportYear) || 0;
     if (advisor.turnsRemaining <= 1 || (gameState.year - lastYear) >= 3) {
       const report = generateAdvisorAuditReport(player, advisor.id);
@@ -6257,8 +6331,22 @@ function renderAdvisorSidebar(player) {
   if (!list) return;
   list.innerHTML = ADVISOR_CATALOG.map(advisor => {
     const advisorState = getAdvisorState(player, advisor.id);
-    const salary = getAdvisorAnnualSalary(player, advisor.id);
+    const isTechnical = advisor.id === "technical";
     const isHired = !!advisorState?.hired;
+    const salary = isTechnical && !isHired
+      ? getAdvisorAnnualSalary(player, advisor.id, "junior")
+      : getAdvisorAnnualSalary(player, advisor.id, advisorState?.tier);
+    const hiredTier = isTechnical && isHired ? getMechanicTier(advisorState.tier) : null;
+    const blueprintNames = (player.legendaryBlueprints || [])
+      .map(id => getLegendaryModels().find(model => model.id === id)?.name).filter(Boolean);
+    const hireButtons = isTechnical
+      ? advisor.tiers.map(tier => `<button class="btn-primary btn-sm" onclick="hireAdvisor('technical','${tier.id}')">Hire ${tier.name} ($${getAdvisorAnnualSalary(player, advisor.id, tier.id).toFixed(2)}M · 1 in ${Math.round(1 / tier.fixChance)})</button>`).join("")
+      : `<button class="btn-primary btn-sm" onclick="hireAdvisor('${advisor.id}')">Hire</button>`;
+    const detail = isTechnical
+      ? (hiredTier ? `<p class="chain-card-description">${hiredTier.name}: 1 in ${Math.round(1 / hiredTier.fixChance)} chance to fix each unexpected breakdown or maintenance issue.</p>` : "")
+      : advisor.id === "creative"
+        ? `<p class="chain-card-description">Legendary blueprints: ${blueprintNames.length ? escapeHtml(blueprintNames.join(", ")) : "none yet"}</p>`
+        : "";
     const initials = advisor.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2);
     return `<article class="card chain-card advisor-card">
       <div class="advisor-card-heading">
@@ -6268,19 +6356,20 @@ function renderAdvisorSidebar(player) {
         <div class="advisor-card-title">
           <strong>${escapeHtml(advisor.name)}</strong>
           <small>${escapeHtml(advisor.title)}</small>
-          <span class="chain-salary">$${salary.toFixed(2)}M / year</span>
+          <span class="chain-salary">${isTechnical && !isHired ? "From " : ""}$${salary.toFixed(2)}M / year</span>
         </div>
         <span class="badge ${isHired ? "badge-green" : "badge-gold"}">${isHired ? "Hired" : "Available"}</span>
       </div>
       <p class="chain-card-description">${escapeHtml(advisor.description)}</p>
       <div class="chain-card-actions">
-        ${isHired ? '<button class="btn-outline btn-sm" onclick="fireAdvisor(\'' + advisor.id + '\')">Fire</button>' : '<button class="btn-primary btn-sm" onclick="hireAdvisor(\'' + advisor.id + '\')">Hire</button>'}
+        ${isHired ? '<button class="btn-outline btn-sm" onclick="fireAdvisor(\'' + advisor.id + '\')">Fire</button>' : hireButtons}
       </div>
-      <div class="advisor-report-summary">
+      ${detail}
+      ${advisor.id !== "financial" ? "" : `<div class="advisor-report-summary">
         <strong>Latest Report ${advisorState?.lastReportYear ? `· Year ${advisorState.lastReportYear}` : ""}</strong>
         <p>${escapeHtml(advisorState?.latestReport || "No audit conducted yet.")}</p>
         ${advisorState?.latestReportData ? `<button class="btn-outline btn-sm advisor-report-open" onclick="openAdvisorReport('${advisor.id}')">Open Report</button>` : ""}
-      </div>
+      </div>`}
     </article>`;
   }).join("");
 }
@@ -6899,7 +6988,7 @@ function getValidSecondHexOptions(park, primaryTile, modelId) {
   const supportsSideBySide = [
     "rapids", "log_flume", "classic_wood", "invert", "dive",
     "legendary_splash_mountain", "legendary_space_mountain",
-    "river_cruise", "giga", "exa", "legendary_wood"
+    "river_cruise", "giga", "legendary_giga", "exa", "legendary_wood"
   ].includes(modelId);
   return park.tiles.filter(t =>
     t.state === "cleared" &&
@@ -6915,12 +7004,20 @@ function getValidSecondHexOptions(park, primaryTile, modelId) {
 function getValidThirdHexOptions(park, primaryTile, secondTile, modelId) {
   if (!secondTile) return [];
   const shape = COASTER_CATALOG.find(model => model.id === modelId)?.tileShape ||
-    TRACKED_RIDE_CATALOG.find(model => model.id === modelId)?.tileShape;
+    TRACKED_RIDE_CATALOG.find(model => model.id === modelId)?.tileShape ||
+    LEGENDARY_RIDE_CATALOG.find(model => model.id === modelId)?.tileShape;
   return getValidSecondHexOptions(park, primaryTile, modelId).filter(tile => {
     if (tile.key === secondTile.key) return false;
     if (shape === "line") {
-      return tile.q + secondTile.q === primaryTile.q * 2 &&
-        tile.r + secondTile.r === primaryTile.r * 2;
+      if (tile.q + secondTile.q === primaryTile.q * 2 &&
+          tile.r + secondTile.r === primaryTile.r * 2) return true;
+      // Two side-to-side + one diagonal on the opposite side (up/down/up-m/down-m).
+      const secondHorizontal = secondTile.r === primaryTile.r;
+      const thirdHorizontal = tile.r === primaryTile.r;
+      if (secondHorizontal !== thirdHorizontal) {
+        return (tile.px - primaryTile.px) * (secondTile.px - primaryTile.px) < -0.1;
+      }
+      return false;
     }
     if (shape === "triangle") return areCampusTilesAdjacent(tile, secondTile);
     return false;
@@ -6939,11 +7036,25 @@ function countParkModelOccurrences(park, modelId) {
     r.modelId === modelId || r.occupiesModelId === modelId
   ).length;
 }
-function isLegendaryRideBuilt(modelId) {
-  const model = LEGENDARY_RIDE_CATALOG.find(item => item.id === modelId);
-  return !!model?.uniqueGameWide && gameState.players.some(player =>
-    player.parks.some(park => park.rides.some(ride => ride.modelId === modelId))
-  );
+function getLegendaryModels() {
+  return [...LEGENDARY_RIDE_CATALOG, ...COASTER_CATALOG.filter(model => model.legendary)];
+}
+function hasLegendaryBlueprint(player, modelId) {
+  return !!player && (player.legendaryBlueprints || []).includes(modelId);
+}
+function hasBuiltLegendaryInChain(player, modelId) {
+  return !!player && ((player.builtLegendaryIds || []).includes(modelId) ||
+    player.parks.some(park => park.rides.some(ride => ride.modelId === modelId)));
+}
+function rollLegendaryBlueprint(player) {
+  const remaining = getLegendaryModels().filter(model => !hasLegendaryBlueprint(player, model.id));
+  if (!remaining.length || Math.random() >= ADVISOR_BLUEPRINT_CHANCE) return null;
+  const model = remaining[Math.floor(Math.random() * remaining.length)];
+  if (!player.legendaryBlueprints) player.legendaryBlueprints = [];
+  player.legendaryBlueprints.push(model.id);
+  addLog(`${player.ceoName}'s Creative Advisor drafted a blueprint for ${model.name}. It is now available to build once in the ${player.chainName} chain.`);
+  addNewsHeadline("ride", `<strong>BLUEPRINT:</strong> ${escapeHtml(player.chainName)} unveils plans for the legendary <strong>${escapeHtml(model.name)}</strong>.`);
+  return model;
 }
 function countParkWoodCoasters(park) {
   let totalWood = 0, classicWood = 0;
@@ -6962,19 +7073,16 @@ function canBuildRideModelInPark(park, model, cat) {
   if (model.isTrain && !park.tiles.some(tile => tile.isTrainStationTile)) {
     return { allowed: false, reason: "This park has no train station tile" };
   }
+  if (cat === "legendary" || model.legendary) {
+    const owner = getParkOwner(park);
+    if (!hasLegendaryBlueprint(owner, model.id)) return { allowed: false, reason: "Blueprint required" };
+    if (hasBuiltLegendaryInChain(owner, model.id)) return { allowed: false, reason: "Already built in this chain" };
+  }
   if (cat === "legendary") {
-    if (!gameState.unlockedRides.has(model.unlockModelId)) {
-      const unlockRide = [...FLAT_RIDE_CATALOG, ...TRACKED_RIDE_CATALOG, ...COASTER_CATALOG]
-        .find(ride => ride.id === model.unlockModelId);
-      return { allowed: false, reason: `Unlocks with ${unlockRide?.name || model.unlockModelId}` };
-    }
     if (countParkModelOccurrences(park, model.occupiesModelId) > 0) {
       const occupiedRide = [...FLAT_RIDE_CATALOG, ...TRACKED_RIDE_CATALOG, ...COASTER_CATALOG]
         .find(ride => ride.id === model.occupiesModelId);
       return { allowed: false, reason: `Replaces the park's ${occupiedRide?.name || model.occupiesModelId}` };
-    }
-    if (model.uniqueGameWide && isLegendaryRideBuilt(model.id)) {
-      return { allowed: false, reason: "Already built in another park" };
     }
     return { allowed: true, reason: "" };
   }
@@ -7009,7 +7117,7 @@ function openWeenieModal(parkId, tileKey) {
   const theme = getLandTheme(zone.themeId);
   document.getElementById("weenieModalTitle").textContent = `${theme.name} Weenies`;
   document.getElementById("weenieModalBody").innerHTML = `
-    <p class="weenie-modal-note">Build the landmark assigned to this land, or choose an ancient monument available in any land. Each weenie is limited to one per park, costs $${WEENIE_CATALOG[0].baseCost}M, and is automatically immersive.</p>
+    <p class="weenie-modal-note">Build the landmark assigned to this land. Each weenie is limited to one per park, costs $${WEENIE_CATALOG[0].baseCost}M, and is automatically immersive.</p>
     <div class="weenie-card-grid">
       ${WEENIE_CATALOG.filter(weenie => !weenie.legacy).map(weenie => {
         const themeMatches = !weenie.themeId || weenie.themeId === zone.themeId;
@@ -7160,8 +7268,8 @@ function switchBuildCategory(cat, manufacturerId = null) {
 
   const allModels = cat === "flat" ? [...FLAT_RIDE_CATALOG, ...TRACKED_RIDE_CATALOG]
     : cat === "tracked" ? TRACKED_RIDE_CATALOG
-      : cat === "coaster" ? COASTER_CATALOG
-        : cat === "legendary" ? LEGENDARY_RIDE_CATALOG : FACILITY_CATALOG;
+      : cat === "coaster" ? COASTER_CATALOG.filter(model => !model.legendary)
+        : cat === "legendary" ? getLegendaryModels() : FACILITY_CATALOG;
   const list = allModels.filter(model => primaryTile.isTrainStationTile ? model.isTrain : !model.isTrain);
   const usesManufacturer = ["flat", "tracked", "coaster"].includes(cat);
   document.getElementById("buildRideModal").dataset.view =
@@ -7214,17 +7322,20 @@ function switchBuildCategory(cat, manufacturerId = null) {
   let firstBuildableModel = null;
   let firstBuildableCategory = cat;
   for (const m of displayedModels) {
-    const modelCategory = cat === "flat" && TRACKED_RIDE_CATALOG.includes(m) ? "tracked" : cat;
-    const isUnl = gameState.unlockedRides.has(modelCategory === "legendary" ? m.unlockModelId : m.id);
+    const modelCategory = cat === "flat" && TRACKED_RIDE_CATALOG.includes(m) ? "tracked"
+      : cat === "legendary" && COASTER_CATALOG.includes(m) ? "coaster" : cat;
+    const isUnl = modelCategory === "legendary" || gameState.unlockedRides.has(m.id);
     const modelSecondHexOptions = m.spaces === 1
       ? []
       : m.spaces === 3
         ? getValidTripleSecondHexOptions(park, primaryTile, m.occupiesModelId || m.id)
         : getValidSecondHexOptions(park, primaryTile, m.occupiesModelId || m.id);
-    const check = (modelCategory === "tracked" || modelCategory === "coaster" || modelCategory === "legendary") &&
+    const rulesCheck = canBuildRideModelInPark(park, m, modelCategory);
+    const check = rulesCheck.allowed &&
+      (modelCategory === "tracked" || modelCategory === "coaster" || modelCategory === "legendary") &&
       m.spaces !== 1 && modelSecondHexOptions.length === 0
       ? { allowed: false, reason: "Requires an open eligible ride footprint" }
-      : canBuildRideModelInPark(park, m, modelCategory);
+      : rulesCheck;
     const ownedCount = cat === "facility" ? 0 : countParkModelOccurrences(park, m.id);
     const duplicateMultiplier = ECONOMIC_BALANCING_RULES.duplicateScoreMultipliers[
       Math.min(ownedCount, ECONOMIC_BALANCING_RULES.duplicateScoreMultipliers.length - 1)
@@ -7236,7 +7347,7 @@ function switchBuildCategory(cat, manufacturerId = null) {
     row.disabled = !check.allowed;
     row.setAttribute("aria-label", `${m.name}, $${m.cost.toFixed(2)} million${check.allowed ? "" : `, unavailable: ${check.reason}`}`);
     const badges = [
-      cat === "facility" ? "Facility" : (m.era === "advanced" ? "Advanced" : m.era),
+      cat === "facility" ? "Facility" : (cat === "legendary" ? "Legendary" : m.era === "advanced" ? "Advanced" : m.era),
       ownedCount ? `Duplicate ${Math.round(duplicateMultiplier * 100)}%` : "",
       !check.allowed ? check.reason : (!isUnl && m.researchCost > 0 ? "Research required" : "")
     ].filter(Boolean);
@@ -7354,9 +7465,10 @@ function renderRidePreview(model, cat, manufacturerId = null) {
       );
       artwork.pack.drawBaked(ctx, 160, 155, sprite);
     } else if (model.facilityRole === "theater") {
-      const themedTheater = NEW_WORLD_THEATER_PACKS[zone?.themeId || park?.themeId];
+      const theaterTheme = zone?.themeId || park?.themeId || "standard";
+      const themedTheater = NEW_WORLD_THEATER_PACKS[theaterTheme];
       if (themedTheater) themedTheater(ctx, 160, 155, 62 * FACILITY_SPRITE_SCALE, { t: 0.4 });
-      else drawTheater(ctx, 160, 155, 62, { accent: "#0284c7", tile: false });
+      else drawTheater(ctx, 160, 155, 62, { theme: theaterTheme, rideThemeTier: 4, accent: "#0284c7", tile: false });
     } else {
       graphic.innerHTML = `<span>${getRideCatalogIcon(model, cat)}</span>`;
     }
@@ -7388,7 +7500,9 @@ function renderRidePreview(model, cat, manufacturerId = null) {
     })
     : CLASSIC_COASTER_PACKS[model.id]?.side || (model.id === "boomerang" ? BOOMERANG_ART.draw
       : model.id === "dive" ? DIVE_ART.side
-        : model.id === "train" ? TRAIN_STATION_ART.draw : window[drawNames[model.id]]);
+        : model.id === "legendary_splash_mountain" ? LEGENDARY_SPLASH_MOUNTAIN_SPRITE.side
+          : model.id === "legendary_space_mountain" ? LEGENDARY_SPACE_MOUNTAIN_SPRITE.side
+            : model.id === "train" ? TRAIN_STATION_ART.draw : window[drawNames[model.id]]);
   if (!drawRide) {
     graphic.innerHTML = `<span>${getRideCatalogIcon(model, cat)}</span>`;
     return;
@@ -7562,9 +7676,9 @@ function selectModelForCustomizer(modelId, cat, manufacturerId = gameState.build
   if (cat === "legendary") {
     const occupiesModel = COASTER_CATALOG.find(item => item.id === model.occupiesModelId) ||
       TRACKED_RIDE_CATALOG.find(item => item.id === model.occupiesModelId);
-    slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-gold);margin-bottom:.5rem;">Unique game-wide attraction • 40 ride points • Includes immersive theming • Replaces the ${escapeHtml(occupiesModel?.name || model.occupiesModelId)} slot.</div>${diagSelectHTML}`;
+    slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-gold);margin-bottom:.5rem;">One per chain • 40 ride points • Includes immersive theming • Replaces the ${escapeHtml(occupiesModel?.name || model.occupiesModelId)} slot.</div>${diagSelectHTML}`;
     document.getElementById("previewSmoothnessOdds").textContent =
-      `Legendary Ride • Occupies ${getRideFootprintDescription(model)} in the same land. Only one can be built in the game.`;
+      `Legendary Ride • Occupies ${getRideFootprintDescription(model)} in the same land. Each chain can build this once.`;
   } else if (cat === "facility") {
     slidersEl.innerHTML = `<div style="font-size:.76rem;color:var(--accent-green);margin-bottom:.5rem;">${escapeHtml(model.desc)}</div>`;
     document.getElementById("previewSmoothnessOdds").textContent = "Facilities occupy 1 hex and can be themed at 50% of standard ride scenery cost.";
@@ -7626,7 +7740,7 @@ function calculateCustomizedRideSpecs() {
     return {
       cat: "legendary", model, totalCost: model.cost, baseBuildCost: model.cost,
       resFee: 0, techPoints: model.points, scenicPoints: scenicTier.points * zoneMult,
-      themeLevel: 4, notes: ["One-of-a-kind game-wide ride", "Immersive theming included"]
+      themeLevel: 4, notes: ["One legendary ride per chain", "Immersive theming included"]
     };
   } else if (cat === "facility") {
     const model = FACILITY_CATALOG.find(m => m.id === modelId);
@@ -7876,6 +7990,11 @@ function confirmBuildRide() {
     park.rides.push(coRide);
     setRideAge(park, coRide, coRide.age);
     addNewsHeadline("ride", generateRideAdditionHeadline(player.ceoName, park.name, zoneName, customName, specs.model.name, park.rides.length, sm.tier));
+  }
+
+  if (specs.cat === "legendary" || specs.model.legendary) {
+    if (!player.builtLegendaryIds) player.builtLegendaryIds = [];
+    if (!player.builtLegendaryIds.includes(specs.model.id)) player.builtLegendaryIds.push(specs.model.id);
   }
 
   if (specs.cat !== "facility") {
@@ -8585,7 +8704,7 @@ function executeAITurn(bot) {
       if ((!freeTiles.length && !stationTile) || bot.cash <= reserve) break;
       const category = freeTiles.length ? getAICategoryPriority(bot, park, profile) : "flat";
       const missingPortfolioCategory = freeTiles.length ? getAIMissingPortfolioCategory(park) : null;
-      const catalog = category === "coaster" ? COASTER_CATALOG :
+      const catalog = category === "coaster" ? COASTER_CATALOG.filter(model => !model.legendary) :
         (category === "tracked" ? TRACKED_RIDE_CATALOG : FLAT_RIDE_CATALOG);
       const pairOptions = category === "flat" ? [...freeTiles, ...(stationTile ? [stationTile] : [])].map(tile => [tile, null]) :
         (category === "tracked"
@@ -8878,7 +8997,7 @@ function resolveSeasonEnd() {
     const chainRevenue = chainGateRevenue + chainFoodProfit - corporateOverhead - chainRideUpkeep;
     for (const advisor of player.advisors || []) {
       if (advisor.hired) {
-        const salary = getAdvisorAnnualSalary(player, advisor.id);
+        const salary = getAdvisorAnnualSalary(player, advisor.id, advisor.tier);
         player.cash -= salary;
       }
     }
@@ -8933,7 +9052,9 @@ function resolveSeasonEnd() {
               const issueMultiplier = getRideManufacturerIssueMultiplier(r);
               const brokenChance = baseBrokenChance * issueMultiplier;
               const maintChance = baseMaintChance * issueMultiplier;
-              if (roll < brokenChance) r.status = "broken_down";
+              if (roll < brokenChance + maintChance && tryMechanicFix(player, r, park)) {
+                // Mechanic resolved the issue; the ride keeps operating normally.
+              } else if (roll < brokenChance) r.status = "broken_down";
               else if (roll < brokenChance + maintChance) r.status = "needs_maintenance";
             }
           }
