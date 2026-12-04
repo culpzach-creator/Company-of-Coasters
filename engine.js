@@ -4434,7 +4434,7 @@ function drawParkCampusMap(ctx) {
 
     if (t.isEntrance) {
       queueSprite(t.py, () => drawParkEntrance(ctx, t.px, t.py, CAMPUS_HEX_R * 0.9, {
-        theme: entranceThemeId, tile: false, t: getCampusAnimationMilliseconds() / 1000
+        theme: entranceThemeId, tile: false, t: getCampusAnimationMilliseconds() / 1000, scale: getCampusBakeScale()
       }));
     } else if ((t.state === "woods" || t.state === "locked") &&
         !wildernessLandLayers.has(t.landId)) {
@@ -4795,7 +4795,7 @@ function drawParkCampusMap(ctx) {
             const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId);
             const sprite = artwork.pack.bake(
               artwork.themeId,
-              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE, {
+              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE * 0.6, {
                 accent: accentColor, pixelRatio: getCampusBakeScale()
               });
             drawMirroredFacilitySprite(ctx, t1.px, r.mirrored, () =>
@@ -4823,7 +4823,7 @@ function drawParkCampusMap(ctx) {
               themedTheater
                 ? themedTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R * FACILITY_SPRITE_SCALE, { t: 0.4 })
                 : drawTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-                  ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, flip: !!r.mirrored
+                  ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, flip: !!r.mirrored, scale: getCampusBakeScale()
                 }));
             ctx.fillStyle = "#0f172a";
             ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -4847,7 +4847,7 @@ function drawParkCampusMap(ctx) {
               CAMPUS_HEX_R * 0.9, { ...skinOptions, tile: false, t: getCampusAnimationMilliseconds() / 1000 });
           } else {
             drawTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-              ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, t: getCampusAnimationMilliseconds() / 1000
+              ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, t: getCampusAnimationMilliseconds() / 1000, scale: getCampusBakeScale()
             });
           }
           ctx.fillStyle = "#0f172a";
@@ -4855,7 +4855,7 @@ function drawParkCampusMap(ctx) {
           ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, t1.px, t1.py + CAMPUS_HEX_R * 0.62);
         } else if (r.modelId === "flying_theater") {
           drawFlyingTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-            accent: accentColor, name: r.name, theme: zone?.themeId || park.themeId, rideThemeTier, tile: false
+            accent: accentColor, name: r.name, theme: zone?.themeId || park.themeId, rideThemeTier, tile: false, scale: getCampusBakeScale()
           });
           ctx.fillStyle = "#0f172a";
           ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -7447,20 +7447,20 @@ function renderRidePreview(model, cat, manufacturerId = null) {
     const ctx = canvas.getContext("2d");
     if (model.facilityRole === "toilets") {
       const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
-      const sprite = artwork.pack.bake(NEW_SPRITE_PACKS.facilities.toilets === artwork.pack ? artwork.themeId : "classic", 56 * FACILITY_SPRITE_SCALE, {
+      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE * 0.6, {
         accent: "#0284c7", pixelRatio: 2
       });
       artwork.pack.drawBaked(ctx, 160, 168, sprite);
     } else if (model.facilityRole === "restaurant") {
       const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
-      const sprite = artwork.pack.bake(NEW_SPRITE_PACKS.facilities.restaurant === artwork.pack ? artwork.themeId : "classic", 56 * FACILITY_SPRITE_SCALE, {
+      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE, {
         accent: "#0284c7", pixelRatio: 2
       });
       artwork.pack.drawBaked(ctx, 160, 168, sprite);
     } else if (model.facilityRole === "guest_services") {
       const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
       const sprite = artwork.pack.bake(
-        NEW_SPRITE_PACKS.facilities.guest_services === artwork.pack ? artwork.themeId : "classic",
+        artwork.themeId,
         72 * FACILITY_SPRITE_SCALE, { accent: "#0284c7", pixelRatio: 2 }
       );
       artwork.pack.drawBaked(ctx, 160, 155, sprite);
@@ -7468,7 +7468,7 @@ function renderRidePreview(model, cat, manufacturerId = null) {
       const theaterTheme = zone?.themeId || park?.themeId || "standard";
       const themedTheater = NEW_WORLD_THEATER_PACKS[theaterTheme];
       if (themedTheater) themedTheater(ctx, 160, 155, 62 * FACILITY_SPRITE_SCALE, { t: 0.4 });
-      else drawTheater(ctx, 160, 155, 62, { theme: theaterTheme, rideThemeTier: 4, accent: "#0284c7", tile: false });
+      else drawTheater(ctx, 160, 155, 62, { theme: theaterTheme, rideThemeTier: 4, accent: "#0284c7", tile: false, scale: 2 });
     } else {
       graphic.innerHTML = `<span>${getRideCatalogIcon(model, cat)}</span>`;
     }
@@ -7500,7 +7500,8 @@ function renderRidePreview(model, cat, manufacturerId = null) {
     })
     : CLASSIC_COASTER_PACKS[model.id]?.side || (model.id === "boomerang" ? BOOMERANG_ART.draw
       : model.id === "dive" ? DIVE_ART.side
-        : model.id === "legendary_splash_mountain" ? LEGENDARY_SPLASH_MOUNTAIN_SPRITE.side
+        : model.id === "nebulaz" ? NEBULAZ_SKIN_PACK.draw
+          : model.id === "legendary_splash_mountain" ? LEGENDARY_SPLASH_MOUNTAIN_SPRITE.side
           : model.id === "legendary_space_mountain" ? LEGENDARY_SPACE_MOUNTAIN_SPRITE.side
             : model.id === "train" ? TRAIN_STATION_ART.draw : window[drawNames[model.id]]);
   if (!drawRide) {
