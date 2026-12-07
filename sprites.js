@@ -9,9 +9,10 @@ function getBakeScale() {
 
 function getCampusBakeScale() {
   const zoom = gameState.camera.zoom;
-  // The base bake already supersamples; bucket extra zoom to limit cache churn.
-  const zoomBucket = Math.max(1, Math.ceil(zoom) / 2);
-  return getBakeScale() * zoomBucket;
+  const zoomBucket = Math.max(1, Math.ceil(zoom));
+  const maxScale = GAME_SETTINGS.renderQuality === "performance" ? 1.25
+    : (GAME_SETTINGS.renderQuality === "standard" ? 2.0 : 3.5);
+  return Math.min(maxScale, getBakeScale() * zoomBucket);
 }
 
 // Sprites are cached independently so objects from different lands can interleave by depth.

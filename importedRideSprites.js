@@ -12074,7 +12074,7 @@ function rcBoat(ctx,x,y,R,hd,accent,opt){opt=opt||{};const S=Object.assign({},RC
 const K0={};
 
 /* ===== themed scene renderer ===== */
-const RC_THEMES={};let RC_DEFAULT='Bavarian';
+const RC_THEMES={};let RC_DEFAULT='Generic';
 function rcFall(K,rx,ry,o){o=o||{};const R=K.R,ctx=K.ctx,sc=K.sc,sh=rcShade,b=sc(rx,ry);
   K.shadow(rx+0.07,ry+0.04,0.22,0.08,0.24);
   const rock=o.rock||['#9a948a','#aaa49a','#98928a','#aaa49a','#9d978d'],slabs=[[0.20,0.0,0.09],[0.165,0.09,0.09],[0.14,0.18,0.09],[0.115,0.27,0.09],[0.095,0.36,0.07]];
@@ -12133,6 +12133,12 @@ function rcDraw(ctx,cx,cy,R,kind,accent,opts){opts=opts||{};const ovOnly=opts.la
 const S_=rcShade;
 const TR=(n,w,o)=>[n,w,o||{}];
 /* ---- BAVARIAN ---- */
+RC_THEMES['Generic']={accent:'#2a8fb8',trees:[TR('round',0.65,{pal:[['#4f9642','#3d7a32'],['#5ca84d','#498a3b']]}),TR('spruce',0.35)],
+ water:'#3894b8',island:'#8ab86b',
+ station:(K,x,y)=>H.hall(K,x,y,{w:0.36,d:0.18,h:0.12,wall:'#e8dfc8',roof:'#8c5236',rise:0.09,n:4,plinth:'#8a8478'}),
+ main:(K,x,y)=>H.hall(K,x,y,{w:0.36,d:0.22,h:0.16,wall:'#e8dfc8',roof:'#8c5236',rise:0.12,n:5,plinth:'#8a8478'}),
+ left:(K,x,y)=>H.hall(K,x,y,{w:0.2,d:0.1,h:0.09,wall:'#e8dfc8',roof:'#8c5236',rise:0.06,n:2}),
+ boat:{type:'stripe',hull:'#6a4a32',band:'#e8dfc8',roof:'#2a8fb8',roof2:'#e8dfc8'},fall:{}};
 RC_THEMES['Bavarian']={accent:'#2a78c8',trees:[TR('spruce',0.55),TR('round',0.45,{pal:[['#6aa84a','#58943f'],['#8fae3c','#789a30'],['#d99a2b','#c0841f'],['#c8602f','#aa4d22']]})],
  station:(K,x,y)=>H.hall(K,x,y,{w:0.38,d:0.19,h:0.125,wall:'#f4ecd6',roof:'#b5472f',rise:0.095,n:5,frieze:['#f6f1e4','#2a78c8'],shut:'#2a78c8',plinth:'#9a9486',flagCol:'#2a78c8'}),
  main:(K,x,y)=>H.hall(K,x,y,{w:0.46,d:0.3,h:0.25,wall:'#f4ecd6',roof:'#b5472f',rise:0.2,n:7,floors:2,frieze:['#f6f1e4','#2a78c8'],shut:'#2a78c8',plinth:'#9a9486',ov:0.04,flagCol:'#2a78c8'}),
@@ -13658,7 +13664,7 @@ return{build,hexIn,M};
       const cache = {};
       function drawHauntedMansion(ctx, cx, cy, R, o) {
         o = o || {};
-        const pr = Math.min(2, window.devicePixelRatio || 1) || 1;
+        const pr = Math.max(2, Math.round(o.scale || (typeof getCampusBakeScale === 'function' ? getCampusBakeScale() : (window.devicePixelRatio || 1))));
         const k = R + '@' + pr;
         if (!cache[k]) cache[k] = RC.render(RC.CAM_GAME, { R, pr, ss: 2, pad: 6 });
         const s = cache[k];

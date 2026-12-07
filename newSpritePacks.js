@@ -5674,3 +5674,855 @@ function restaurantFootprint(R,theme,opts){return bakeRestaurant(theme,R,opts).b
 
 NEW_SPRITE_PACKS.facilities.restaurant = { bake: bakeRestaurant, drawBaked: drawRestaurantBaked };
 })();
+
+/* ===== SKY FLY SKINS V4 ===== */
+const SKY_FLY_PACK_V4 = (() => {
+
+/* ===== SKY FLY: one-hex Gerstlauer-style Sky Fly with themed towers (static when baked; optional live swing) ===== */
+const SF_K=0.6,SF_PS=0.95;                       /* ground squash and plan scale (same as the other ride sprites) */
+function sfShade(h,a){const n=parseInt(h.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255,f=v=>Math.max(0,Math.min(255,Math.round(a>=0?v+(255-v)*a:v*(1+a))));return'#'+((1<<24)+(f(r)<<16)+(f(g)<<8)+f(b)).toString(16).slice(1);}
+const sfV={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k],dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm(a){const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l];},lerp:(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]};
+const SF_POSE={lean:2.6,tilt:0.70,phi:-1.2};
+/* ---------- skins: palette + tower architecture per land ---------- */
+const SF_SKINS={};
+SF_SKINS.generic={name:'Unthemed',acc:'#e0503a',
+  hub:{col:'#f1f4f7',ring:null},boom:{chord:'#dfe6ec',brace:'#9aa6b2'},
+  seat:{pan:'#2c3440',back:'#3c4552',bar:'#f1f4f7',wingA:null,wingB:null,spoke:'#9aa6b2',yoke:'#f1f4f7',hub:null},
+  plat:{deck:'#cfc9bb',side:'#f1f4f7',ring:null,ringIn:'#cfc9bb',post:'#f1f4f7',rail:null,railH:0.115,fin:'none',planks:false,ramp:'#cfc9bb'},
+  cw:'generic',tower:'generic'};
+function sfSkinResolve(name,accent){const g=SF_SKINS.generic,s=SF_SKINS[name]||g,r={};
+  ['hub','boom','seat','plat'].forEach(k=>r[k]=Object.assign({},g[k],s[k]||{}));
+  r.acc=accent||s.acc||g.acc;r.cw=s.cw||g.cw;r.tower=s.tower||g.tower;r.pal=s.pal||{};r.name=s.name;
+  ['hub','seat','plat'].forEach(k=>{for(const q in r[k])if(r[k][q]===null)r[k][q]=null;});
+  return r;}
+function drawSkyFly(ctx,cx,cy,R,opts){opts=opts||{};
+  const skinName=opts.skin||'generic',S0=sfSkinResolve(skinName,opts.accent),acc=S0.acc,pal=S0.pal;
+  const Sc=opts.scale||1,Rs=R*Sc,PS=SF_PS,K=SF_K,fl=opts.flip?-1:1,V=sfV;
+  const pose=Object.assign({},SF_POSE,opts.pose||{});
+  const P=p=>[cx+fl*p[0]*PS*Rs,cy+p[1]*PS*K*Rs-p[2]*Rs];
+  const W=V.nrm([0,1,PS*K]);
+  const LD=V.nrm([-0.5*fl,0.55,0.8]);
+  const white='#f1f4f7',steel='#9aa6b2',steelD='#6c7885',steelL='#dfe6ec',dark='#2c3440';
+  const items=[],item=(k,fn)=>items.push([k,fn,items.length]);
+  const lw=v=>Math.max(0.8,Rs*v);
+  const shadeN=(base,n)=>{const l=V.dot(n,LD);return sfShade(base,Math.max(-0.42,Math.min(0.34,(l-0.4)*0.62)));};
+  const poly=(pts,fill,stroke,sw)=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=sw||Math.max(0.5,Rs*0.006);ctx.lineJoin='round';ctx.stroke();}};
+  const line=(p,q,col,w)=>{const a=P(p),b=P(q);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();};
+  const tube=(p,q,w,col)=>{const a=P(p),b=P(q);ctx.lineCap='butt';ctx.strokeStyle=sfShade(col,-0.32);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    ctx.strokeStyle=col;ctx.lineWidth=w*0.72;ctx.beginPath();ctx.moveTo(a[0]-w*0.1,a[1]);ctx.lineTo(b[0]-w*0.1,b[1]);ctx.stroke();
+    ctx.strokeStyle=sfShade(col,0.45);ctx.lineWidth=Math.max(0.6,w*0.24);ctx.beginPath();ctx.moveTo(a[0]-w*0.26,a[1]);ctx.lineTo(b[0]-w*0.26,b[1]);ctx.stroke();};
+  const shadow=(p,rx,ry,al)=>{const a=P([p[0],p[1],0]);ctx.fillStyle='rgba(30,40,50,'+(al||0.22)+')';ctx.beginPath();ctx.ellipse(a[0]+Rs*0.012,a[1]+Rs*0.006,rx*PS*Rs,ry*PS*K*Rs,0,0,7);ctx.fill();};
+  const box=(c,e1,e2,e3,col,strokeOn)=>{const faces=[[e1,e2,e3],[e2,e3,e1],[e3,e1,e2]];
+    faces.forEach(f=>[1,-1].forEach(sg=>{const n=V.nrm(V.mul(f[0],sg));if(V.dot(n,W)<=0)return;const o=V.add(c,V.mul(f[0],sg));
+      const pts=[[1,1],[-1,1],[-1,-1],[1,-1]].map(s=>P(V.add(o,V.add(V.mul(f[1],s[0]),V.mul(f[2],s[1])))));poly(pts,shadeN(col,n),strokeOn===false?null:sfShade(col,-0.35));}));};
+  const cyl=(c0,c1,r,col,capCol,nSeg)=>{const ax=V.nrm(V.sub(c1,c0)),t=Math.abs(ax[2])>0.9?[1,0,0]:[0,0,1],e1=V.nrm(V.cross(ax,t)),e2=V.cross(ax,e1),N=nSeg||26;
+    const ring=(c,k)=>{const a=k*Math.PI*2/N;return V.add(c,V.add(V.mul(e1,Math.cos(a)*r),V.mul(e2,Math.sin(a)*r)));};
+    for(let k=0;k<N;k++){const am=(k+0.5)*Math.PI*2/N,n=V.add(V.mul(e1,Math.cos(am)),V.mul(e2,Math.sin(am)));if(V.dot(n,W)<=-0.02)continue;
+      poly([P(ring(c0,k)),P(ring(c0,k+1)),P(ring(c1,k+1)),P(ring(c1,k))],shadeN(col,n),shadeN(col,n));}
+    [[c0,V.mul(ax,-1)],[c1,ax]].forEach(cp=>{if(V.dot(cp[1],W)<=0)return;const pts=[];for(let k=0;k<N;k++)pts.push(P(ring(cp[0],k)));poly(pts,shadeN(capCol||col,cp[1]),sfShade(capCol||col,-0.3));});};
+  /* cone from a base circle (centre c, radius r, horizontal) to an apex */
+  const cone=(c,apex,r,col,nSeg)=>{const N=nSeg||16;for(let k=0;k<N;k++){const a0=k*Math.PI*2/N,a1=(k+1)*Math.PI*2/N,am=(a0+a1)/2,nm=V.nrm([Math.cos(am),Math.sin(am),r/(Math.max(0.01,apex[2]-c[2]))]);if(V.dot(nm,W)<=-0.05)continue;
+      poly([P([c[0]+Math.cos(a0)*r,c[1]+Math.sin(a0)*r,c[2]]),P([c[0]+Math.cos(a1)*r,c[1]+Math.sin(a1)*r,c[2]]),P(apex)],shadeN(col,nm),shadeN(col,nm));}};
+  /* vertical (tapered) prism with n sides; visible side faces are passed to decor(F); returns nothing */
+  const prism=(c,z0,z1,r0,r1,n,rot,col,decor,capCol)=>{const ang=i=>rot+i*Math.PI*2/n,pb=(i,z,r)=>[c[0]+Math.cos(ang(i))*r,c[1]+Math.sin(ang(i))*r,z];
+    for(let i=0;i<n;i++){const am=(ang(i)+ang(i+1))/2,nm=V.nrm([Math.cos(am),Math.sin(am),(r0-r1)/Math.max(0.01,z1-z0)]);if(nm[1]<=-0.04)continue;
+      const b0=pb(i,z0,r0),b1=pb(i+1,z0,r0),t0=pb(i,z1,r1),t1=pb(i+1,z1,r1),fc=typeof col==='function'?col(i,nm):col,fill=shadeN(fc,nm);
+      poly([P(b0),P(b1),P(t1),P(t0)],fill,fill,Math.max(0.4,Rs*0.004));
+      if(decor){const F={i,n,nm,b0,b1,t0,t1,z0,z1,Wf:Math.hypot(b1[0]-b0[0],b1[1]-b0[1]),Hf:z1-z0,fc,pt:(u,v)=>V.lerp(V.lerp(b0,b1,u),V.lerp(t0,t1,u),v)};decor(F);}}
+    if(capCol){const pts=[];for(let i=0;i<n;i++)pts.push(P(pb(i,z1,r1)));poly(pts,shadeN(capCol,[0,0,1]),sfShade(capCol,-0.3));}};
+  const faceLine=(F,v0,u0,v1,u1,col,w)=>{const a=P(F.pt(u0,v0)),b=P(F.pt(u1,v1));ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();};
+  const faceQuad=(F,u0,v0,u1,v1,fill,stroke)=>poly([P(F.pt(u0,v0)),P(F.pt(u1,v0)),P(F.pt(u1,v1)),P(F.pt(u0,v1))],fill,stroke);
+  /* absolute-size helper on a face: point at U metres from the left edge, Vz above the base */
+  const fpt=(F,U,Vz)=>F.pt(Math.min(1,Math.max(0,U/F.Wf)),Math.min(1,Math.max(0,Vz/F.Hf)));
+  const arch=(F,Uc,Vb,w,hs,fill,stroke,glow)=>{const pts=[],hw=w/2,N=7;pts.push(fpt(F,Uc-hw,Vb));pts.push(fpt(F,Uc-hw,Vb+hs));
+    for(let k=1;k<N;k++){const th=Math.PI-(Math.PI/3)*k/N;pts.push(fpt(F,Uc+hw+w*Math.cos(th),Vb+hs+w*Math.sin(th)));}
+    pts.push(fpt(F,Uc,Vb+hs+w*Math.sin(Math.PI/3)));
+    for(let k=1;k<N;k++){const th=(Math.PI/3)*(1-k/N);pts.push(fpt(F,Uc-hw+w*Math.cos(th),Vb+hs+w*Math.sin(th)));}
+    pts.push(fpt(F,Uc+hw,Vb+hs));pts.push(fpt(F,Uc+hw,Vb));poly(pts.map(P),fill,stroke,Math.max(0.6,Rs*0.008));};
+  /* ---------- geometry ---------- */
+  const th=pose.tilt,lam=pose.lean,d=[Math.cos(lam),Math.sin(lam),0];
+  const a=[Math.sin(th)*d[0],Math.sin(th)*d[1],Math.cos(th)];
+  const u=[-Math.sin(lam),Math.cos(lam),0],v=V.cross(a,u);
+  const LB=0.62,LC=0.30,sh=LB*Math.cos(th)*0.46;
+  const H=[-sh*d[0],-sh*d[1]-0.08,0.72];
+  const bdir=ph=>V.add(V.mul(u,Math.cos(ph)),V.mul(v,Math.sin(ph)));
+  const L1=LB,L2=LC,b=bdir(pose.phi),B1=V.add(H,V.mul(b,L1)),B2=V.sub(H,V.mul(b,L2));
+  const T={ctx,P,V,W,LD,Rs,PS,K,fl,item,lw,shadeN,poly,line,tube,shadow,box,cyl,cone,prism,faceLine,faceQuad,fpt,arch,H,acc,pal,sfShade,a,b,B1,B2};
+  /* ---------- loading platform ---------- */
+  const PL=S0.plat,lowH=V.add(H,V.mul(bdir(-Math.PI/2),L1)),PC=[lowH[0],lowH[1]+0.03,0];
+  const PRAD=0.22,pn=8,ringCol=PL.ring||acc;
+  const plat=[];for(let i=0;i<pn;i++){const an=Math.PI/pn+i*Math.PI*2/pn;plat.push([PC[0]+Math.cos(an)*PRAD,PC[1]+Math.sin(an)*PRAD,0]);}
+  item(-5,()=>{shadow([PC[0]+0.02,PC[1]+0.02],PRAD*1.12,PRAD*1.12,0.2);
+    const top=plat.map(p=>P([p[0],p[1],0.045])),bot=plat.map(p=>P([p[0],p[1],0]));
+    for(let i=0;i<pn;i++){const j=(i+1)%pn,n=V.nrm([(plat[i][0]+plat[j][0])/2-PC[0],(plat[i][1]+plat[j][1])/2-PC[1],0]);if(V.dot(n,W)<=0)continue;poly([bot[i],bot[j],top[j],top[i]],shadeN(PL.side,n),sfShade(PL.side,-0.35));}
+    poly(top,sfShade(PL.deck,0.05),sfShade(PL.deck,-0.3));
+    if(PL.planks){for(let k=-4;k<=4;k++){const x=PC[0]+k*PRAD*0.2;const yy=Math.sqrt(Math.max(0,PRAD*PRAD*0.9-(x-PC[0])**2));const p0=P([x,PC[1]-yy,0.046]),p1=P([x,PC[1]+yy,0.046]);ctx.strokeStyle=sfShade(PL.deck,-0.3);ctx.lineWidth=Math.max(0.5,Rs*0.005);ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();}}
+    const ring=(f,col)=>{const r=[];for(let i=0;i<pn;i++){const an=Math.PI/pn+i*Math.PI*2/pn;r.push(P([PC[0]+Math.cos(an)*PRAD*f,PC[1]+Math.sin(an)*PRAD*f,0.046]));}poly(r,col,null);};
+    ring(0.62,sfShade(ringCol,0.15));ring(0.5,sfShade(PL.ringIn,0.1));});
+  const gapAng=Math.PI*0.28,fin=PL.fin,dense=fin==='point';
+  const NP=dense?pn*4:pn*2,posts=[];for(let i=0;i<NP;i++){const an=i*Math.PI*2/NP;const dd=Math.abs(Math.atan2(Math.sin(an-gapAng),Math.cos(an-gapAng)));if(dd<(dense?0.3:0.2))continue;posts.push([PC[0]+Math.cos(an)*PRAD*0.97,PC[1]+Math.sin(an)*PRAD*0.97,an]);}
+  posts.forEach((p,i)=>{const nx=posts[i+1],rh=PL.railH;item(p[1]-0.002,()=>{
+    if(dense){const hh=rh+0.03+((i*7)%3)*0.012;tube([p[0],p[1],0.045],[p[0],p[1],0.045+hh],lw(0.026),PL.post);cone([p[0],p[1],0.045+hh],[p[0],p[1],0.045+hh+0.032],Rs*0.013/Rs,PL.post,8);}
+    else{tube([p[0],p[1],0.045],[p[0],p[1],rh],lw(0.016),PL.post);
+      if(fin==='point'||fin==='spike')cone([p[0],p[1],rh],[p[0],p[1],rh+0.04],0.008,PL.post,8);
+      if(fin==='ball'){const q=P([p[0],p[1],rh+0.008]);ctx.fillStyle=PL.post;ctx.beginPath();ctx.arc(q[0],q[1],Rs*0.011,0,7);ctx.fill();}
+      if(nx&&Math.abs(Math.atan2(Math.sin(nx[2]-p[2]),Math.cos(nx[2]-p[2])))<0.45&&PL.rail){tube([p[0],p[1],rh],[nx[0],nx[1],rh],lw(0.012),PL.rail);tube([p[0],p[1],rh*0.72],[nx[0],nx[1],rh*0.72],lw(0.008),sfShade(PL.rail,0.12));}}});});
+  const rampDir=[Math.cos(gapAng),Math.sin(gapAng),0],rp=V.add(PC,V.mul(rampDir,PRAD*0.95)),rEnd=V.add(PC,V.mul(rampDir,PRAD+0.26)),rn=[-rampDir[1],rampDir[0],0];
+  item(rEnd[1]-0.01,()=>{const w1=0.07;const q=[V.add(rp,V.mul(rn,w1)),V.add(rp,V.mul(rn,-w1)),V.add(rEnd,V.mul(rn,-w1)),V.add(rEnd,V.mul(rn,w1))];
+    const top=[[q[0][0],q[0][1],0.045],[q[1][0],q[1][1],0.045],[q[2][0],q[2][1],0.004],[q[3][0],q[3][1],0.004]].map(P);poly(top,sfShade(PL.ramp,0.08),sfShade(PL.ramp,-0.3));
+    [1,-1].forEach(sg=>{const A=V.add(rp,V.mul(rn,w1*sg)),B=V.add(rEnd,V.mul(rn,w1*sg)),rc=PL.rail||PL.post;tube([A[0],A[1],0.115],[B[0],B[1],0.07],lw(0.012),rc);tube([A[0],A[1],0.045],[A[0],A[1],0.115],lw(0.012),PL.post);tube([B[0],B[1],0.004],[B[0],B[1],0.07],lw(0.012),PL.post);});});
+  /* ---------- tower ---------- */
+  item(H[1]-0.2,()=>shadow([H[0],H[1]],0.15,0.15,0.26));
+  if(SF_TOWERS[S0.tower])SF_TOWERS[S0.tower](T);
+  /* ---------- hub housing ---------- */
+  const HB=S0.hub,hubA=V.sub(H,V.mul(a,0.075)),hubB=V.add(H,V.mul(a,0.075)),hubCol=HB.col,hubRing=HB.ring||acc;
+  item(H[1]+0.06,()=>{
+    if(S0.tower==='generic')box([H[0],H[1],H[2]-0.05],[0.045,0,0],[0,0.045,0],[0,0,0.05],sfShade(hubCol,-0.04));
+    cyl(hubA,hubB,0.09,hubCol,sfShade(hubCol,-0.02),30);
+    cyl(V.sub(H,V.mul(a,0.02)),V.add(H,V.mul(a,0.02)),0.098,hubRing,hubRing,30);
+    if(SF_HUBTOP[S0.tower])SF_HUBTOP[S0.tower](T);});
+  /* ---------- boom ---------- */
+  const BM=S0.boom,wc=0.026,A1=V.mul(a,wc),A2=V.mul(a,-wc),bp=(s,off)=>V.add(V.add(H,V.mul(b,s)),off),NB=14,s0=-L2,s1=L1;
+  for(let i=0;i<NB;i++){const sa=s0+(s1-s0)*i/NB,sb=s0+(s1-s0)*(i+1)/NB,mid=(sa+sb)/2,pm=bp(mid,[0,0,0]);
+    item(pm[1]+0.04,()=>{[A1,A2].forEach(o=>tube(bp(sa,o),bp(sb,o),lw(0.022),BM.chord));const k=i%2?[A1,A2]:[A2,A1];tube(bp(sa,k[0]),bp(sb,k[1]),lw(0.01),BM.brace);});}
+  /* ---------- counterweight ---------- */
+  item(B2[1]+0.06,()=>{(SF_CW[S0.cw]||SF_CW.generic)(T);});
+  /* ---------- yoke + gondola ---------- */
+  const SE=S0.seat,G=[B1[0],B1[1],B1[2]-0.115];
+  const nR=V.nrm(V.add([0,0,1],V.mul(a,0.35))),r1=V.nrm(V.cross(nR,[1,0,0])),r2=V.cross(nR,r1),RHO=0.19;
+  const wA=SE.wingA||acc,wB=SE.wingB||sfShade(acc,0.12),gHub=SE.hub||acc;
+  item(B1[1]+0.05,()=>{box(B1,[0.026,0,0],[0,0.026,0],[0,0,0.024],sfShade(SE.yoke,-0.05));
+    tube(B1,V.add(G,[0,0,0.03]),lw(0.03),SE.yoke);cyl(V.sub(G,V.mul(nR,0.012)),V.add(G,V.mul(nR,0.036)),0.05,gHub,sfShade(gHub,0.1),24);});
+  shadow([G[0],G[1]],RHO*1.15,RHO*1.15,0.17);
+  const NS=12,spin=opts.spin||0;
+  for(let i=0;i<NS;i++){const bt=i*Math.PI*2/NS+0.12+spin,rh=V.add(V.mul(r1,Math.cos(bt)),V.mul(r2,Math.sin(bt))),tg=V.add(V.mul(r1,-Math.sin(bt)),V.mul(r2,Math.cos(bt)));
+    const Sp=V.add(G,V.mul(rh,RHO));
+    item(Sp[1]+0.05,()=>{
+      tube(V.add(G,V.mul(nR,0.012)),V.add(Sp,V.mul(nR,0.012)),lw(0.012),SE.spoke);
+      [1,-1].forEach(sg=>box(V.add(V.add(Sp,V.mul(tg,sg*0.039)),V.add(V.mul(rh,0.012),V.mul(nR,-0.012))),V.mul(tg,0.0125),V.mul(rh,0.022),V.mul(nR,0.004),sg>0?wA:wB));
+      box(V.add(Sp,V.mul(nR,-0.02)),V.mul(rh,0.02),V.mul(tg,0.016),V.mul(nR,0.01),SE.pan);
+      box(V.add(Sp,V.add(V.mul(rh,-0.006),V.mul(nR,0.004))),V.mul(rh,0.005),V.mul(tg,0.015),V.mul(nR,0.026),SE.back);
+      box(V.add(Sp,V.add(V.mul(rh,0.02),V.mul(nR,0.012))),V.mul(rh,0.004),V.mul(tg,0.017),V.mul(nR,0.013),SE.bar,false);});}
+  items.sort((p,q)=>p[0]-q[0]||p[2]-q[2]);items.forEach(it=>it[1]());
+}
+const SF_TOWERS={},SF_HUBTOP={},SF_CW={};
+/* generic: white tapered column with splayed legs */
+SF_TOWERS.generic=function(T){const {ctx,P,H,Rs,PS,item,lw,tube,shadow,cyl,acc}=T,steel='#9aa6b2',steelD='#6c7885',steelL='#dfe6ec';
+  [[-0.17,-0.15],[0.17,-0.15],[0,0.18]].forEach(o=>{const foot=[H[0]+o[0],H[1]+o[1],0],top=[H[0]+o[0]*0.14,H[1]+o[1]*0.14,0.40];
+    item(foot[1]-0.01+(o[1]>0?0.2:0),()=>{shadow(foot,0.035,0.03,0.2);tube(foot,top,lw(0.034),'#f1f4f7');const f=P(foot);ctx.fillStyle=steelD;ctx.beginPath();ctx.ellipse(f[0],f[1],Rs*0.036,Rs*0.016,0,0,7);ctx.fill();});});
+  item(H[1]+0.05,()=>{const foot=P([H[0],H[1],0.0]),top=P([H[0],H[1],H[2]-0.03]),rb=Rs*0.078*PS,rt=Rs*0.05*PS;
+    cyl([H[0],H[1],0],[H[0],H[1],0.05],0.085,steel,steelL,28);
+    const g=ctx.createLinearGradient(foot[0]-rb,0,foot[0]+rb,0);g.addColorStop(0,'#ffffff');g.addColorStop(0.45,'#e9edf1');g.addColorStop(1,'#a9b3be');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(foot[0]-rb,foot[1]-Rs*0.05);ctx.lineTo(top[0]-rt,top[1]);ctx.lineTo(top[0]+rt,top[1]);ctx.lineTo(foot[0]+rb,foot[1]-Rs*0.05);ctx.closePath();ctx.fill();
+    [0.14,0.30,0.45].forEach((zz,i)=>{const t=(zz-0.05)/(H[2]-0.03-0.05),w=rb+(rt-rb)*t,p0=P([H[0],H[1],zz]);ctx.fillStyle=i===1?acc:T.sfShade(acc,-0.1);ctx.fillRect(p0[0]-w,p0[1]-Rs*0.011,w*2,Rs*0.022);ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(p0[0]-w,p0[1]-Rs*0.011,w*0.55,Rs*0.022);});});};
+SF_CW.generic=function(T){const {cyl,V,B2,b,acc,sfShade}=T;
+  cyl(V.add(B2,V.mul(b,0.05)),V.sub(B2,V.mul(b,0.10)),0.072,acc,sfShade(acc,-0.12),28);
+  cyl(V.add(B2,V.mul(b,0.065)),V.add(B2,V.mul(b,0.045)),0.078,sfShade(acc,-0.3),sfShade(acc,-0.3),28);
+  cyl(V.sub(B2,V.mul(b,0.045)),V.sub(B2,V.mul(b,0.065)),0.078,sfShade(acc,-0.3),sfShade(acc,-0.3),28);};
+/* shared builders for the themed counterweights */
+function sfBandedCW(T,body,bodyCap,band,r,len){const {cyl,V,B2,b}=T;
+  cyl(V.add(B2,V.mul(b,len*0.45)),V.sub(B2,V.mul(b,len*0.55)),r,body,bodyCap,28);
+  [0.34,-0.06,-0.46].forEach(o=>cyl(V.add(B2,V.mul(b,len*o+0.012)),V.add(B2,V.mul(b,len*o-0.012)),r+0.008,band,band,28));}
+
+/* ---------- themed skins: Medieval, Gothic, Western, Frontier ---------- */
+function sfNeck(T,z0,col){const {cyl,H,V,sfShade}=T;cyl([H[0],H[1],z0],[H[0],H[1],H[2]-0.01],0.052,col,sfShade(col,-0.1),20);}
+function sfRing8(T,C,z,r,n,rot){const pts=[];for(let i=0;i<n;i++){const an=rot+i*Math.PI*2/n;pts.push([C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,z,an]);}return pts;}
+/* ===== MEDIEVAL: round stone keep with corbelled battlements, arrow slits, door and pennants ===== */
+SF_SKINS.medieval={name:'Medieval',acc:'#2a52a8',
+  pal:{stone:'#bdb4a2',wood:'#6e4a2c',flagA:'#2a52a8',flagB:'#b8322a',iron:'#3f444c'},
+  hub:{col:'#4b505a',ring:'#2a52a8'},boom:{chord:'#7b5532',brace:'#3f444c'},
+  seat:{pan:'#4a3322',back:'#5a4030',bar:'#d9cdb0',wingA:'#2a52a8',wingB:'#b8322a',spoke:'#3f444c',yoke:'#4b505a',hub:'#2a52a8'},
+  plat:{deck:'#b3aa98',side:'#a39a88',ring:'#2a52a8',ringIn:'#c8bfad',post:'#8a826f',rail:'#6e4a2c',railH:0.105,fin:'ball',ramp:'#a89f8d'},cw:'medieval',tower:'medieval'};
+SF_TOWERS.medieval=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,pal,fpt}=T;
+  const C=[H[0],H[1]],st=pal.stone,stD=sfShade(st,-0.3);
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.08,0.205,0.17,24,0,sfShade(st,-0.1),F=>{faceLine(F,0.5,0,0.5,1,stD,Math.max(0.5,Rs*0.004));});
+    const nC=9;
+    prism(C,0.08,0.50,0.17,0.138,24,0,st,F=>{
+      for(let k=1;k<nC;k++)faceLine(F,k/nC,0,k/nC,1,sfShade(F.fc,-0.28),Math.max(0.5,Rs*0.0035));
+      for(let j=0;j<nC;j++){const uu=((j+F.i)%2)?0.25:0.75;faceLine(F,j/nC,uu,(j+1)/nC,uu,sfShade(F.fc,-0.28),Math.max(0.5,Rs*0.0035));}
+      if(F.i===3||F.i===8){faceQuad(F,0.36,0.50,0.64,0.68,'#1f1c18',null);faceQuad(F,0.36,0.22,0.64,0.34,'#1f1c18',null);faceLine(F,0.50,0.30,0.50,0.70,sfShade(st,0.3),Math.max(0.5,Rs*0.004));}
+    });
+    /* arched wooden door at the foot of the tower */
+    {const y=C[1]+0.178,x0=C[0]-0.04,x1=C[0]+0.04,z0=0.07,z1=0.15,pts=[P([x0,y,z0]),P([x0,y,z1])];for(let k=1;k<8;k++){const a=Math.PI-Math.PI*k/8;pts.push(P([C[0]+Math.cos(a)*0.04,y,z1+Math.sin(a)*0.04]));}pts.push(P([x1,y,z1]),P([x1,y,z0]));
+      poly(pts,'#5a3a22',sfShade(st,-0.45),Math.max(0.8,Rs*0.012));
+      const m=P([C[0],y,z0]),n2=P([C[0],y,z1+0.04]);ctx.strokeStyle='#2d1c10';ctx.lineWidth=Math.max(0.5,Rs*0.004);ctx.beginPath();ctx.moveTo(m[0],m[1]);ctx.lineTo(n2[0],n2[1]);ctx.stroke();
+      [0.095,0.13].forEach(zz=>{const q0=P([x0,y,zz]),q1=P([x1,y,zz]);ctx.strokeStyle=pal.iron;ctx.lineWidth=Math.max(0.6,Rs*0.006);ctx.beginPath();ctx.moveTo(q0[0],q0[1]);ctx.lineTo(q1[0],q1[1]);ctx.stroke();});}
+    prism(C,0.50,0.545,0.138,0.172,24,0,sfShade(st,-0.05),null);
+    prism(C,0.545,0.60,0.172,0.172,24,0,st,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.28),Math.max(0.5,Rs*0.0035));},sfShade(st,-0.3));
+    /* merlons: back ones, then the neck, then the front ones and the pennants */
+    const mer=[];for(let k=0;k<8;k++){const an=k*Math.PI/4+Math.PI/8;mer.push({an,y:Math.sin(an)});}
+    const drawMer=m=>{const er=[Math.cos(m.an),Math.sin(m.an),0],et=[-Math.sin(m.an),Math.cos(m.an),0],c=[C[0]+er[0]*0.158,C[1]+er[1]*0.158,0.60+0.026];box(c,V.mul(er,0.014),V.mul(et,0.03),[0,0,0.026],st);};
+    mer.filter(m=>m.y<0).forEach(drawMer);
+    sfNeck(T,0.60,'#6e4a2c');
+    mer.filter(m=>m.y>=0).forEach(drawMer);
+    [[0.2,pal.flagA],[Math.PI-0.2,pal.flagB]].forEach(f=>{const an=f[0],px=C[0]+Math.cos(an)*0.158,py=C[1]+Math.sin(an)*0.158;
+      tube([px,py,0.65],[px,py,0.77],lw(0.008),'#4a3a2a');const t=P([px,py,0.77]),s=Rs*0.07,hh=Rs*0.036,dir=T.fl;
+      poly([[t[0],t[1]],[t[0]+dir*s,t[1]+hh*0.1],[t[0]+dir*s*0.78,t[1]+hh*0.55],[t[0]+dir*s,t[1]+hh],[t[0],t[1]+hh]],f[1],sfShade(f[1],-0.4),Math.max(0.5,Rs*0.004));});
+  });};
+SF_CW.medieval=function(T){sfBandedCW(T,'#a89f8d','#c8bfad','#3f444c',0.074,0.15);};
+/* ===== GOTHIC: dark octagonal bell-less spire tower with lit pointed windows, flying buttress legs and pinnacles ===== */
+SF_SKINS.gothic={name:'Gothic',acc:'#6b4a8c',
+  pal:{stone:'#4a4756',stoneL:'#5e5a6d',amber:'#f6c453',iron:'#26272f'},
+  hub:{col:'#2b2c35',ring:'#e8b84a'},boom:{chord:'#2f303a',brace:'#6a6c7e'},
+  seat:{pan:'#1f2027',back:'#33343f',bar:'#8a8498',wingA:'#6b4a8c',wingB:'#4a3566',spoke:'#6a6c7e',yoke:'#2b2c35',hub:'#d9a840'},
+  plat:{deck:'#4a4756',side:'#3d3a49',ring:'#6b4a8c',ringIn:'#d9a840',post:'#26272f',rail:'#26272f',railH:0.12,fin:'spike',ramp:'#55516a'},cw:'gothic',tower:'gothic'};
+SF_TOWERS.gothic=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,cone,shadow,arch,pal}=T;
+  const C=[H[0],H[1]],st=pal.stone,stL=pal.stoneL,rot=Math.PI/8;
+  /* flying buttress legs with pinnacle feet */
+  [[-0.19,-0.15],[0.19,-0.15],[0,0.2]].forEach(o=>{const foot=[C[0]+o[0],C[1]+o[1],0.09],top=[C[0]+o[0]*0.52,C[1]+o[1]*0.52,0.40];
+    item(foot[1]+(o[1]>0?0.2:-0.01),()=>{shadow([foot[0],foot[1]],0.05,0.04,0.2);
+      box([foot[0],foot[1],0.045],[0.036,0,0],[0,0.036,0],[0,0,0.045],sfShade(st,-0.08));
+      tube(foot,top,lw(0.04),stL);
+      box([foot[0],foot[1],0.115],[0.026,0,0],[0,0.026,0],[0,0,0.03],st);cone([foot[0],foot[1],0.145],[foot[0],foot[1],0.235],0.03,stL,10);
+      tube([foot[0],foot[1],0.235],[foot[0],foot[1],0.255],lw(0.008),'#d9a840');});});
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.07,0.205,0.17,8,rot,sfShade(st,-0.1),null);
+    prism(C,0.07,0.50,0.145,0.108,8,rot,st,F=>{
+      faceLine(F,0,0,1,0,sfShade(F.fc,0.35),Math.max(0.6,Rs*0.006));
+      faceQuad(F,0.04,0.50,0.96,0.56,sfShade(F.fc,0.22),sfShade(F.fc,-0.3));
+      const Wf=F.Wf,Hh=F.Hf;
+      arch(F,Wf*0.5,0.06,Wf*0.34,0.1,'#f6c453',sfShade(st,-0.5),true);
+      arch(F,Wf*0.5,0.31,Wf*0.30,0.055,'#f6c453',sfShade(st,-0.5),true);
+      faceLine(F,(0.06+0.05)/Hh,0.5,(0.06+0.2)/Hh,0.5,sfShade(st,-0.5),Math.max(0.5,Rs*0.004));
+    });
+    prism(C,0.50,0.545,0.108,0.145,8,rot,sfShade(stL,-0.04),null);
+    prism(C,0.545,0.585,0.145,0.145,8,rot,st,F=>{for(let k=1;k<4;k++)arch(F,F.Wf*k/4,0.012,F.Wf*0.15,0.02,sfShade(F.fc,-0.45),null);},sfShade(st,-0.35));
+    const pin=sfRing8(T,C,0.585,0.14,8,rot).map(p=>({p,y:p[1]}));
+    const drawPin=q=>{const p=q.p;cyl([p[0],p[1],0.585],[p[0],p[1],0.645],0.019,sfShade(stL,0.05),sfShade(stL,0.1),10);cone([p[0],p[1],0.645],[p[0],p[1],0.725],0.027,stL,10);};
+    pin.filter(q=>q.y<C[1]).forEach(drawPin);
+    sfNeck(T,0.585,'#2b2c35');
+    pin.filter(q=>q.y>=C[1]).forEach(drawPin);
+  });};
+SF_CW.gothic=function(T){sfBandedCW(T,'#2b2c35','#3a3b46','#6b4a8c',0.074,0.15);};
+/* ===== WESTERN: timber derrick carrying a weathered water tank with a red shingled cap ===== */
+SF_SKINS.western={name:'Western',acc:'#c8742e',
+  pal:{wood:'#9a7650',woodD:'#6e5238',rust:'#a3432a',iron:'#3a3a3e',cream:'#e6d3a6'},
+  hub:{col:'#45454a',ring:'#c8742e'},boom:{chord:'#8b6a47',brace:'#3a3a3e'},
+  seat:{pan:'#5b3d28',back:'#6e4a30',bar:'#e6d3a6',wingA:'#a3432a',wingB:'#e6d3a6',spoke:'#3a3a3e',yoke:'#6e5238',hub:'#a3432a'},
+  plat:{deck:'#a88458',side:'#7d6240',ring:'#a3432a',ringIn:'#c9a875',post:'#7d6240',rail:'#7d6240',railH:0.1,fin:'none',planks:true,ramp:'#a88458'},cw:'western',tower:'western'};
+SF_TOWERS.western=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,pal}=T;
+  const C=[H[0],H[1]],wood=pal.wood,woodD=pal.woodD,TZ=0.38;
+  const base=(sx,sy)=>[C[0]+sx*0.19,C[1]+sy*0.15,0],top=(sx,sy)=>[C[0]+sx*0.115,C[1]+sy*0.095,TZ];
+  const lerpP=(p,q,t)=>V.lerp(p,q,t);
+  const post=(sx,sy)=>tube(base(sx,sy),top(sx,sy),lw(0.026),wood);
+  const at=(sx,sy,z)=>V.lerp(base(sx,sy),top(sx,sy),z/TZ);
+  const brace=(s1,s2,z0,z1)=>{tube(at(s1[0],s1[1],z0),at(s2[0],s2[1],z1),lw(0.012),woodD);tube(at(s1[0],s1[1],z1),at(s2[0],s2[1],z0),lw(0.012),woodD);};
+  const beam=(s1,s2,z)=>tube(at(s1[0],s1[1],z),at(s2[0],s2[1],z),lw(0.016),woodD);
+  item(H[1]+0.05,()=>{
+    /* back face first */
+    post(-1,-1);post(1,-1);brace([-1,-1],[1,-1],0.0,0.2);brace([-1,-1],[1,-1],0.2,TZ);beam([-1,-1],[1,-1],0.2);
+    /* side faces */
+    brace([-1,-1],[-1,1],0.0,0.2);brace([-1,-1],[-1,1],0.2,TZ);brace([1,-1],[1,1],0.0,0.2);brace([1,-1],[1,1],0.2,TZ);
+    beam([-1,-1],[-1,1],0.2);beam([1,-1],[1,1],0.2);beam([-1,-1],[-1,1],0.1);beam([1,-1],[1,1],0.1);
+    /* front face */
+    brace([-1,1],[1,1],0.0,0.2);brace([-1,1],[1,1],0.2,TZ);beam([-1,1],[1,1],0.2);beam([-1,1],[1,1],0.1);beam([-1,-1],[1,-1],0.1);
+    post(-1,1);post(1,1);
+    /* footings */
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(s=>{const f=P(base(s[0],s[1]));ctx.fillStyle='#8c8576';ctx.beginPath();ctx.ellipse(f[0],f[1],Rs*0.034,Rs*0.015,0,0,7);ctx.fill();});
+    /* deck under the tank */
+    box([C[0],C[1],TZ+0.012],[0.14,0,0],[0,0.115,0],[0,0,0.012],woodD);
+    /* tank: staves + iron hoops */
+    prism(C,TZ+0.024,0.56,0.128,0.128,20,0,wood,F=>{faceLine(F,0,0,1,0,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));});
+    [0.42,0.47,0.52].forEach(z=>prism(C,z-0.007,z+0.007,0.133,0.133,20,0,pal.iron,null));
+    /* cap: shingled cone */
+    prism(C,0.56,0.635,0.15,0.056,20,0,pal.rust,F=>{for(let k=1;k<5;k++)faceLine(F,k/5,0,k/5,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));},sfShade(pal.rust,-0.2));
+    sfNeck(T,0.635,'#45454a');
+    /* ladder up the front-left post */
+    const l0=at(-1,1,0.0),l1=at(-1,1,TZ);for(let k=1;k<9;k++){const z=k*TZ/9,p=V.add(at(-1,1,z),[0.028,0.01,0]);tube(V.add(p,[-0.018,0,0]),V.add(p,[0.018,0,0]),lw(0.007),woodD);}
+  });};
+SF_CW.western=function(T){sfBandedCW(T,'#9a7650','#7d6240','#3a3a3e',0.074,0.15);};
+/* ===== FRONTIER: two-storey log blockhouse with an overhanging upper floor, loopholes and a shingled hip roof ===== */
+SF_SKINS.frontier={name:'Frontier',acc:'#2f5d3a',
+  pal:{log:'#8d6139',logD:'#6b4528',logL:'#a87a4d',stone:'#8c8576',roof:'#5b4630'},
+  hub:{col:'#6b4528',ring:'#2f5d3a'},boom:{chord:'#a87a4d',brace:'#5b3a20'},
+  seat:{pan:'#4a3322',back:'#5d4030',bar:'#d8c9a5',wingA:'#2f5d3a',wingB:'#d8c9a5',spoke:'#5b3a20',yoke:'#6b4528',hub:'#2f5d3a'},
+  plat:{deck:'#8d6a45',side:'#6b4528',ring:'#2f5d3a',ringIn:'#a87a4d',post:'#8d6139',rail:null,railH:0.12,fin:'point',planks:true,ramp:'#8d6a45'},cw:'frontier',tower:'frontier'};
+SF_TOWERS.frontier=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,pal}=T;
+  const C=[H[0],H[1]],log=pal.log,logD=pal.logD,logL=pal.logL;
+  const logs=(F,nL,ends)=>{const hh=F.Hf/nL;for(let j=0;j<nL;j++){const v=(j+0.5)/nL,a=P(F.pt(0,v)),b=P(F.pt(1,v)),w=hh*Rs*0.96;ctx.lineCap='butt';
+      ctx.strokeStyle=sfShade(F.fc,-0.38);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+      ctx.strokeStyle=sfShade(F.fc,0.02);ctx.lineWidth=w*0.78;ctx.beginPath();ctx.moveTo(a[0],a[1]-w*0.06);ctx.lineTo(b[0],b[1]-w*0.06);ctx.stroke();
+      ctx.strokeStyle=sfShade(F.fc,0.3);ctx.lineWidth=Math.max(0.6,w*0.22);ctx.beginPath();ctx.moveTo(a[0],a[1]-w*0.24);ctx.lineTo(b[0],b[1]-w*0.24);ctx.stroke();}};
+  const ends=(z0,z1,nL,r)=>{[0,Math.PI/2,Math.PI].forEach(an=>{for(let j=0;j<nL;j++){const z=z0+(z1-z0)*(j+0.5)/nL,off=((j%2)?0.012:0.02),px=C[0]+Math.cos(an)*(r+off),py=C[1]+Math.sin(an)*(r+off),q=P([px,py,z]),rr=(z1-z0)/nL*0.5*Rs*0.95;
+      ctx.fillStyle=sfShade(log,-0.2);ctx.beginPath();ctx.ellipse(q[0],q[1],rr*1.0,rr*0.92,0,0,7);ctx.fill();ctx.fillStyle=sfShade(logL,0.05);ctx.beginPath();ctx.ellipse(q[0]-rr*0.1,q[1]-rr*0.05,rr*0.62,rr*0.55,0,0,7);ctx.fill();ctx.strokeStyle=sfShade(log,-0.45);ctx.lineWidth=Math.max(0.4,rr*0.16);ctx.beginPath();ctx.ellipse(q[0]-rr*0.1,q[1]-rr*0.05,rr*0.3,rr*0.26,0,0,7);ctx.stroke();}});};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.035,0.19,0.17,12,0,pal.stone,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));},sfShade(pal.stone,-0.1));
+    prism(C,0.035,0.30,0.152,0.14,4,0,log,F=>{logs(F,7);if(F.i===1||F.i===0){}});
+    ends(0.035,0.30,7,0.147);
+    prism(C,0.30,0.335,0.205,0.205,4,0,logD,F=>{faceLine(F,0.5,0,0.5,1,sfShade(logD,-0.3),Math.max(0.5,Rs*0.004));});
+    prism(C,0.335,0.50,0.205,0.195,4,0,log,F=>{logs(F,5);
+      /* loophole slits */
+      [0.3,0.7].forEach(uu=>faceQuad(F,uu-0.03,0.36,uu+0.03,0.64,'#1c1510',null));});
+    ends(0.335,0.50,5,0.2);
+    prism(C,0.50,0.525,0.245,0.245,4,0,logD,F=>{faceLine(F,0.5,0,0.5,1,sfShade(logD,-0.3),Math.max(0.5,Rs*0.004));});
+    prism(C,0.525,0.60,0.245,0.07,4,0,pal.roof,F=>{for(let k=1;k<6;k++)faceLine(F,k/6,0,k/6,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));},sfShade(pal.roof,-0.2));
+    sfNeck(T,0.60,'#6b4528');
+  });};
+SF_CW.frontier=function(T){sfBandedCW(T,'#8d6139','#6b4528','#d8c9a5',0.074,0.15);};
+
+/* ---------- themed skins, batch 2: Fiesta, Classic Midway, Alps, Bavarian, Space, Jungle ---------- */
+function sfBunting(T,pts,cols,n,sag,drop){const {ctx,P,Rs,lw,sfShade}=T;
+  for(let s=0;s+1<pts.length;s++){const A=pts[s],B=pts[s+1];let prev=null;
+    for(let k=0;k<=n;k++){const t=k/n,p=[A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t-sag*Math.sin(Math.PI*t)],q=P(p);
+      if(prev){ctx.strokeStyle='rgba(60,40,30,.7)';ctx.lineWidth=Math.max(0.5,Rs*0.004);ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();}
+      if(k>0&&k<n){const col=cols[(s*n+k)%cols.length],w=Rs*0.017,h=Rs*drop;ctx.fillStyle=col;ctx.strokeStyle=sfShade(col,-0.35);ctx.lineWidth=Math.max(0.4,Rs*0.003);ctx.beginPath();ctx.moveTo(q[0]-w,q[1]);ctx.lineTo(q[0]+w,q[1]);ctx.lineTo(q[0],q[1]+h);ctx.closePath();ctx.fill();ctx.stroke();}
+      prev=q;}}}
+function sfCorner(C,r,an,z){return[C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,z];}
+function sfStripes(a,b){return(i)=>((i>>1)%2)?a:b;}
+function sfBalcony(T,C,r,z0,z1,col,nB){const {tube,lw}=T;let prev=null;for(let k=0;k<=nB;k++){const an=Math.PI*k/nB,p=[C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,z1];
+    if(k%2===0)tube([p[0],p[1],z0],p,lw(0.01),col);if(prev)tube(prev,p,lw(0.012),col);prev=p;}}
+/* ===== FIESTA: colourful stucco tower, talavera frieze, arched openings, terracotta cap and papel picado bunting ===== */
+SF_SKINS.fiesta={name:'Fiesta',acc:'#e0308a',
+  pal:{pink:'#e0308a',teal:'#1fa6a0',yellow:'#f2b632',orange:'#e8782b',tile:'#c8542a',dark:'#2a1a2e'},
+  hub:{col:'#1fa6a0',ring:'#f2b632'},boom:{chord:'#f6ecd6',brace:'#e0308a'},
+  seat:{pan:'#2a1a2e',back:'#4a2a4e',bar:'#f2b632',wingA:'#e0308a',wingB:'#1fa6a0',spoke:'#e8782b',yoke:'#1fa6a0',hub:'#f2b632'},
+  plat:{deck:'#e9d3a2',side:'#e0308a',ring:'#1fa6a0',ringIn:'#f2b632',post:'#1fa6a0',rail:'#e0308a',railH:0.105,fin:'ball',ramp:'#e9d3a2'},cw:'fiesta',tower:'fiesta'};
+SF_TOWERS.fiesta=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,arch,pal}=T;const C=[H[0],H[1]];
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.06,0.235,0.215,4,0,pal.teal,F=>faceLine(F,0.5,0,0.5,1,sfShade(pal.teal,-0.3),Math.max(0.5,Rs*0.004)));
+    prism(C,0.06,0.32,0.215,0.195,4,0,pal.pink,F=>{
+      faceLine(F,0,0,1,0,pal.yellow,Math.max(1,Rs*0.012));faceLine(F,0,1,1,1,pal.yellow,Math.max(1,Rs*0.012));
+      faceQuad(F,0.04,0.84,0.96,0.97,pal.teal,null);
+      for(let k=0;k<6;k++){const u=(k+0.5)/6,du=0.07,dv=0.04;poly([P(F.pt(u,0.905-dv)),P(F.pt(u+du,0.905)),P(F.pt(u,0.905+dv)),P(F.pt(u-du,0.905))],k%2?pal.yellow:pal.orange,null);}
+      arch(F,F.Wf*0.5,0.075,F.Wf*0.30,0.08,pal.dark,pal.yellow,false);
+      faceQuad(F,0.36,0.04,0.64,0.075,pal.orange,pal.yellow);
+    });
+    prism(C,0.32,0.345,0.225,0.225,4,0,pal.teal,null);
+    prism(C,0.345,0.50,0.2,0.185,4,0,pal.yellow,F=>{faceLine(F,0,0,1,0,pal.pink,Math.max(1,Rs*0.012));faceLine(F,0,1,1,1,pal.pink,Math.max(1,Rs*0.012));
+      [0.27,0.73].forEach(c=>arch(F,F.Wf*c,0.035,F.Wf*0.2,0.045,pal.dark,pal.pink,false));});
+    prism(C,0.50,0.53,0.205,0.205,4,0,pal.teal,null);
+    prism(C,0.53,0.60,0.2,0.07,4,0,pal.tile,F=>{for(let k=1;k<6;k++)faceLine(F,k/6,0,k/6,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));[0.17,0.34,0.5,0.67,0.83].forEach(u=>faceLine(F,0,u,1,u,sfShade(F.fc,-0.18),Math.max(0.4,Rs*0.003)));},sfShade(pal.tile,-0.2));
+    sfNeck(T,0.60,'#1fa6a0');
+    const cols=[pal.pink,pal.yellow,pal.teal,pal.orange];
+    sfBunting(T,[sfCorner(C,0.215,0,0.46),sfCorner(C,0.215,Math.PI/2,0.46),sfCorner(C,0.215,Math.PI,0.46)],cols,6,0.03,0.04);
+    sfBunting(T,[sfCorner(C,0.232,0,0.29),sfCorner(C,0.232,Math.PI/2,0.29),sfCorner(C,0.232,Math.PI,0.29)],cols.slice().reverse(),6,0.03,0.04);
+  });};
+SF_CW.fiesta=function(T){sfBandedCW(T,'#e0308a','#f06aae','#f2b632',0.074,0.15);};
+/* ===== CLASSIC MIDWAY: striped carnival tower with bulb rows and a scalloped big-top canopy ===== */
+SF_SKINS.midway={name:'Classic midway',acc:'#e0a020',
+  pal:{red:'#d83a30',cream:'#f3ead2',bulb:'#ffd34d',blue:'#2a62b8',gold:'#e0a020'},
+  hub:{col:'#f3ead2',ring:'#ffd34d'},boom:{chord:'#f3ead2',brace:'#d83a30'},
+  seat:{pan:'#1f3f7a',back:'#2a62b8',bar:'#f3ead2',wingA:'#d83a30',wingB:'#f3ead2',spoke:'#d83a30',yoke:'#f3ead2',hub:'#ffd34d'},
+  plat:{deck:'#e8dcc0',side:'#d83a30',ring:'#d83a30',ringIn:'#ffd34d',post:'#d83a30',rail:'#f3ead2',railH:0.105,fin:'ball',ramp:'#e8dcc0'},cw:'midway',tower:'midway'};
+SF_TOWERS.midway=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,sfShade,poly,tube,pal}=T;const C=[H[0],H[1]];
+  const bulb=(p,r)=>{const q=P(p);ctx.fillStyle='rgba(255,220,120,.35)';ctx.beginPath();ctx.arc(q[0],q[1],r*2.1,0,7);ctx.fill();ctx.fillStyle=pal.bulb;ctx.beginPath();ctx.arc(q[0],q[1],r,0,7);ctx.fill();ctx.fillStyle='#fffbe0';ctx.beginPath();ctx.arc(q[0]-r*0.25,q[1]-r*0.25,r*0.4,0,7);ctx.fill();};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.05,0.215,0.2,20,0,pal.red,null);
+    prism(C,0.05,0.07,0.2,0.2,20,0,pal.gold,null);
+    prism(C,0.07,0.50,0.16,0.135,24,0,(i)=>sfStripes(pal.red,pal.cream)(i),F=>{});
+    [0.17,0.31,0.45].forEach(z=>{const r=0.16-(z-0.07)/0.43*0.025+0.006;for(let k=0;k<=12;k++){const an=Math.PI*k/12;bulb([C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,z],Math.max(0.9,Rs*0.0085));}});
+    prism(C,0.50,0.55,0.175,0.175,24,0,pal.gold,null);
+    for(let k=0;k<=18;k++){const an=Math.PI*k/18;bulb([C[0]+Math.cos(an)*0.178,C[1]+Math.sin(an)*0.178,0.525],Math.max(0.8,Rs*0.0075));}
+    /* scalloped canopy skirt + striped cone */
+    prism(C,0.55,0.66,0.215,0.06,24,0,(i)=>sfStripes(pal.red,pal.cream)(i+1),null,sfShade(pal.red,-0.2));
+    for(let k=0;k<12;k++){const a0=Math.PI*k/12,a1=Math.PI*(k+1)/12,pts=[];for(let s=0;s<=4;s++){const an=a0+(a1-a0)*s/4;pts.push(P([C[0]+Math.cos(an)*0.218,C[1]+Math.sin(an)*0.218,0.55]));}
+      for(let s=4;s>=0;s--){const an=a0+(a1-a0)*s/4;pts.push(P([C[0]+Math.cos(an)*0.218,C[1]+Math.sin(an)*0.218,0.55-0.04*Math.sin(Math.PI*s/4)]));}
+      poly(pts,k%2?pal.cream:pal.red,sfShade(k%2?pal.cream:pal.red,-0.35),Math.max(0.4,Rs*0.004));}
+    sfNeck(T,0.66,'#f3ead2');
+    [[0.12,pal.red],[Math.PI-0.12,pal.blue]].forEach(f=>{const px=C[0]+Math.cos(f[0])*0.2,py=C[1]+Math.sin(f[0])*0.2;tube([px,py,0.52],[px,py,0.75],lw(0.008),'#6a5a40');const t=P([px,py,0.75]),s=Rs*0.07,hh=Rs*0.035,dr=T.fl;
+      poly([[t[0],t[1]],[t[0]+dr*s,t[1]+hh*0.5],[t[0],t[1]+hh]],f[1],sfShade(f[1],-0.4),Math.max(0.5,Rs*0.004));});
+  });};
+SF_CW.midway=function(T){sfBandedCW(T,'#d83a30','#e8625a','#ffd34d',0.074,0.15);};
+/* ===== ALPS: whitewashed chalet base with red shutters, timber upper floor with balcony, deep snowy roof ===== */
+SF_SKINS.alps={name:'Alps',acc:'#c0392b',
+  pal:{wood:'#8a5a33',woodL:'#a8763f',white:'#f4f1ea',stone:'#a39d90',roof:'#6e4f36',snow:'#f8fbff',red:'#c0392b'},
+  hub:{col:'#6b4a2f',ring:'#c0392b'},boom:{chord:'#a8763f',brace:'#5b4636'},
+  seat:{pan:'#5b3d28',back:'#6e4a30',bar:'#f4f1ea',wingA:'#c0392b',wingB:'#f4f1ea',spoke:'#5b4636',yoke:'#6b4a2f',hub:'#c0392b'},
+  plat:{deck:'#c8b496',side:'#7d5a38',ring:'#c0392b',ringIn:'#f4f1ea',post:'#8a5a33',rail:'#8a5a33',railH:0.1,fin:'none',planks:true,ramp:'#c8b496'},cw:'alps',tower:'alps'};
+SF_TOWERS.alps=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,pal}=T;const C=[H[0],H[1]];
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.11,0.225,0.21,4,0,pal.stone,F=>{for(let k=1;k<4;k++)faceLine(F,k/4,0,k/4,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));for(let j=0;j<4;j++){const uu=((j+F.i)%2)?0.3:0.7;faceLine(F,j/4,uu,(j+1)/4,uu,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));}});
+    prism(C,0.11,0.34,0.205,0.195,4,0,pal.white,F=>{
+      faceLine(F,0,0,1,0,sfShade(pal.wood,0),Math.max(1,Rs*0.012));faceLine(F,0,1,1,1,sfShade(pal.wood,0),Math.max(1,Rs*0.012));
+      faceQuad(F,0.33,0.30,0.67,0.82,'#2a2f3a',pal.wood);faceLine(F,0.56,0.33,0.56,0.67,sfShade(pal.wood,0.2),Math.max(0.5,Rs*0.004));faceLine(F,0.30,0.67,0.30,0.67,'#000',0.1);
+      faceQuad(F,0.18,0.30,0.32,0.82,pal.red,sfShade(pal.red,-0.4));faceQuad(F,0.68,0.30,0.82,0.82,pal.red,sfShade(pal.red,-0.4));
+      faceQuad(F,0.30,0.14,0.70,0.26,'#5b4a2a',null);for(let k=0;k<5;k++){const u=0.34+k*0.08;faceQuad(F,u,0.22,u+0.05,0.34,k%2?'#d94a64':'#e8627a',null);}
+    });
+    prism(C,0.34,0.365,0.235,0.235,4,0,pal.wood,null);
+    sfBalcony(T,C,0.225,0.365,0.43,pal.woodL,12);
+    prism(C,0.365,0.52,0.195,0.18,4,0,pal.wood,F=>{
+      for(let k=1;k<5;k++)faceLine(F,0,k/5,1,k/5,sfShade(F.fc,-0.28),Math.max(0.5,Rs*0.0035));
+      [0.3,0.7].forEach(c=>{faceQuad(F,c-0.1,0.32,c+0.1,0.78,'#2a2f3a',pal.woodL);faceLine(F,0.32,c,0.78,c,pal.woodL,Math.max(0.5,Rs*0.004));});
+    });
+    prism(C,0.52,0.545,0.28,0.275,4,0,sfShade(pal.roof,-0.1),null);
+    prism(C,0.545,0.67,0.275,0.062,4,0,pal.roof,F=>{
+      for(let k=1;k<7;k++)faceLine(F,k/7,0,k/7,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));
+      /* snow blanket with a ragged lower edge */
+      const top=[],bot=[];for(let k=0;k<=12;k++){const u=k/12;top.push(P(F.pt(u,1)));bot.push(P(F.pt(u,0.42+0.08*Math.sin(k*1.9)+0.05*Math.sin(k*4.3))));}
+      poly(top.concat(bot.reverse()),pal.snow,'#bcd2e6',Math.max(0.5,Rs*0.005));
+    },pal.snow);
+    sfNeck(T,0.67,'#6b4a2f');
+    /* icicles under the front eave */
+    for(let k=0;k<14;k++){const an=Math.PI*(k+0.5)/14,r=0.278,ca=Math.cos(an),sa=Math.sin(an);const q=P([C[0]+ca*r*Math.min(1,1/(Math.abs(ca)+Math.abs(sa))),C[1]+sa*r*Math.min(1,1/(Math.abs(ca)+Math.abs(sa))),0.52]);
+      ctx.fillStyle='#cfe6f6';ctx.beginPath();ctx.moveTo(q[0]-Rs*0.006,q[1]);ctx.lineTo(q[0]+Rs*0.006,q[1]);ctx.lineTo(q[0],q[1]+Rs*(0.016+0.014*((k*5)%3)));ctx.closePath();ctx.fill();}
+  });};
+SF_CW.alps=function(T){sfBandedCW(T,'#a8763f','#8a5a33','#c0392b',0.074,0.15);};
+/* ===== BAVARIAN: half-timbered plaster tower, blue-and-white lozenge frieze, jettied upper floor, red tile roof ===== */
+SF_SKINS.bavarian={name:'Bavarian',acc:'#2a78c8',
+  pal:{plaster:'#f3efe4',beam:'#4a3426',blue:'#2a78c8',roof:'#b8402e',stone:'#9a968c'},
+  hub:{col:'#3b3b44',ring:'#2a78c8'},boom:{chord:'#f3efe4',brace:'#2a78c8'},
+  seat:{pan:'#5b3d28',back:'#6e4a30',bar:'#f3efe4',wingA:'#2a78c8',wingB:'#f3efe4',spoke:'#4a3426',yoke:'#3b3b44',hub:'#2a78c8'},
+  plat:{deck:'#c9a875',side:'#7d5a38',ring:'#2a78c8',ringIn:'#f3efe4',post:'#f3efe4',rail:'#2a78c8',railH:0.1,fin:'ball',planks:true,ramp:'#c9a875'},cw:'bavarian',tower:'bavarian'};
+SF_TOWERS.bavarian=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,pal}=T;const C=[H[0],H[1]],bw=Math.max(1,Rs*0.013);
+  const frame=(F,wy)=>{const b=pal.beam;faceLine(F,0,0,1,0,b,bw*1.2);faceLine(F,0,1,1,1,b,bw*1.2);faceLine(F,0.03,0,0.03,1,b,bw);faceLine(F,0.97,0,0.97,1,b,bw);faceLine(F,0.5,0,0.5,1,b,bw*0.8);
+    faceLine(F,0.97,0.03,0.97,0.97,b,bw);faceLine(F,0.52,0.03,0.52,0.97,b,bw*0.8);
+    faceLine(F,0.08,0.03,0.5,0.28,b,bw*0.8);faceLine(F,0.08,0.97,0.5,0.72,b,bw*0.8);faceLine(F,0.08,0.03,0.5,0.28,b,0);};
+  const lozenge=(F,v0,v1)=>{const n=7,vm=(v0+v1)/2;faceQuad(F,0.0,v0,1,v1,pal.blue,null);for(let k=0;k<n;k++){const u=(k+0.5)/n,du=0.5/n;poly([P(F.pt(u,v0)),P(F.pt(u+du,vm)),P(F.pt(u,v1)),P(F.pt(u-du,vm))],pal.plaster,null);}};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.07,0.225,0.21,4,0,pal.stone,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));});
+    prism(C,0.07,0.30,0.205,0.195,4,0,pal.plaster,F=>{
+      faceLine(F,0,0,1,0,pal.beam,bw*1.4);faceLine(F,0,1,1,1,pal.beam,bw*1.4);faceLine(F,0,0.03,1,0.03,pal.beam,bw);faceLine(F,0,0.97,1,0.97,pal.beam,bw);faceLine(F,0.97,0,0.97,1,pal.beam,bw*1.3);faceLine(F,0.03,0,0.03,1,pal.beam,bw*1.3);
+      faceQuad(F,0.34,0.18,0.66,0.74,'#2b3550',pal.beam);faceQuad(F,0.22,0.18,0.34,0.74,pal.blue,sfShade(pal.blue,-0.4));faceQuad(F,0.66,0.18,0.78,0.74,pal.blue,sfShade(pal.blue,-0.4));
+      faceLine(F,0.55,0.2,0.55,0.72,pal.beam,bw*0.7);faceLine(F,0.05,0.5,0.22,0.97,pal.beam,bw*0.8);faceLine(F,0.95,0.5,0.78,0.97,pal.beam,bw*0.8);
+    });
+    prism(C,0.30,0.325,0.235,0.235,4,0,pal.beam,null);
+    prism(C,0.325,0.50,0.225,0.215,4,0,pal.plaster,F=>{
+      faceLine(F,0,0,1,0,pal.beam,bw*1.2);faceLine(F,0,1,1,1,pal.beam,bw*1.2);faceLine(F,0.03,0,0.03,1,pal.beam,bw*1.3);faceLine(F,0.97,0,0.97,1,pal.beam,bw*1.3);faceLine(F,0.5,0,0.5,1,pal.beam,bw);
+      lozenge(F,0.60,0.86);
+      faceQuad(F,0.1,0.08,0.4,0.52,'#2b3550',pal.beam);faceQuad(F,0.6,0.08,0.9,0.52,'#2b3550',pal.beam);
+      faceLine(F,0.25,0.08,0.25,0.52,pal.beam,bw*0.6);faceLine(F,0.75,0.08,0.75,0.52,pal.beam,bw*0.6);
+    });
+    prism(C,0.50,0.525,0.265,0.26,4,0,pal.beam,null);
+    prism(C,0.525,0.66,0.26,0.062,4,0,pal.roof,F=>{for(let k=1;k<7;k++)faceLine(F,k/7,0,k/7,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));[0.14,0.28,0.43,0.57,0.72,0.86].forEach(u=>faceLine(F,0,u,1,u,sfShade(F.fc,-0.16),Math.max(0.4,Rs*0.003)));},sfShade(pal.roof,-0.2));
+    sfNeck(T,0.66,'#3b3b44');
+  });};
+SF_CW.bavarian=function(T){sfBandedCW(T,'#a8743e','#8a5a2e','#2a78c8',0.074,0.15);};
+/* ===== SPACE: segmented white habitat spire with lit portholes, light rings, lander legs and a comms dish ===== */
+SF_SKINS.space={name:'Space',acc:'#2fb8c4',
+  pal:{white:'#eef2f6',grey:'#aab4bf',dark:'#27303c',cyan:'#2fe0ee',glass:'#7fe9ff'},
+  hub:{col:'#27303c',ring:'#2fe0ee'},boom:{chord:'#dfe6ec',brace:'#2fb8c4'},
+  seat:{pan:'#1d2630',back:'#2f3d4c',bar:'#2fe0ee',wingA:'#2fb8c4',wingB:'#e4e9ee',spoke:'#9aa6b2',yoke:'#d5dbe2',hub:'#2fe0ee'},
+  plat:{deck:'#8d98a5',side:'#d5dbe2',ring:'#2fb8c4',ringIn:'#27303c',post:'#d5dbe2',rail:'#2fb8c4',railH:0.1,fin:'none',ramp:'#8d98a5'},cw:'space',tower:'space'};
+SF_TOWERS.space=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,shadow,cyl,pal}=T;const C=[H[0],H[1]];
+  [[-0.21,-0.12],[0.21,-0.12],[-0.17,0.14],[0.17,0.14]].forEach(o=>{const foot=[C[0]+o[0],C[1]+o[1],0],top=[C[0]+o[0]*0.4,C[1]+o[1]*0.4,0.3];
+    item(foot[1]-0.01+(o[1]>0?0.2:0),()=>{shadow(foot,0.04,0.03,0.2);tube(foot,top,lw(0.03),pal.grey);const f=P(foot);ctx.fillStyle=pal.dark;ctx.beginPath();ctx.ellipse(f[0],f[1],Rs*0.045,Rs*0.02,0,0,7);ctx.fill();ctx.fillStyle=pal.cyan;ctx.beginPath();ctx.ellipse(f[0],f[1]-Rs*0.003,Rs*0.02,Rs*0.008,0,0,7);ctx.fill();});});
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.06,0.18,0.15,16,0,pal.grey,null);
+    const segs=[[0.06,0.20],[0.20,0.30],[0.34,0.46]],rr=[[0.135,0.125],[0.125,0.118],[0.115,0.105]];
+    segs.forEach((s,k)=>{prism(C,s[0],s[1],rr[k][0],rr[k][1],16,0,pal.white,F=>{
+      if(F.i%2===1&&F.i>1&&F.i<15)faceQuad(F,0.2,0.3,0.8,0.7,pal.glass,sfShade(pal.dark,0));});});
+    prism(C,0.20,0.215,0.14,0.14,16,0,pal.dark,null);
+    prism(C,0.30,0.345,0.185,0.185,16,0,pal.dark,F=>{faceQuad(F,0,0.38,1,0.62,pal.cyan,null);});
+    prism(C,0.345,0.35,0.16,0.16,16,0,pal.grey,null);
+    prism(C,0.46,0.5,0.13,0.1,16,0,pal.dark,F=>{faceQuad(F,0,0.45,1,0.58,pal.cyan,null);},pal.grey);
+    prism(C,0.5,0.56,0.1,0.075,16,0,pal.white,null,pal.grey);
+    sfNeck(T,0.56,'#27303c');
+    /* comms mast + dish on the right */
+    const mx=C[0]+0.115,my=C[1]+0.04;tube([mx,my,0.5],[mx,my,0.68],lw(0.01),pal.grey);
+    const q=P([mx,my,0.7]),dr=Rs*0.05;ctx.fillStyle=pal.white;ctx.strokeStyle=pal.grey;ctx.lineWidth=Math.max(0.5,Rs*0.005);ctx.beginPath();ctx.ellipse(q[0],q[1],dr,dr*0.7,-0.4,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#c4ccd6';ctx.beginPath();ctx.ellipse(q[0]+dr*0.12,q[1]+dr*0.05,dr*0.65,dr*0.45,-0.4,0,7);ctx.fill();ctx.fillStyle=pal.cyan;ctx.beginPath();ctx.arc(q[0]+dr*0.1,q[1]+dr*0.05,Math.max(0.8,Rs*0.007),0,7);ctx.fill();
+  });};
+SF_CW.space=function(T){sfBandedCW(T,'#e4e9ee','#cfd6dd','#2fb8c4',0.074,0.15);};
+/* ===== JUNGLE: overgrown Mayan stepped stone tower with carved frets, moss, vines and gold trim ===== */
+SF_SKINS.jungle={name:'Jungle',acc:'#2f8a4a',
+  pal:{stone:'#a8a58a',stoneD:'#7e7b64',moss:'#4f8a3c',vine:'#2f7a3a',jade:'#2fa87a',gold:'#d9a640',tile:'#c8542a'},
+  hub:{col:'#7e7b64',ring:'#d9a640'},boom:{chord:'#c8b45a',brace:'#5a6b2a'},
+  seat:{pan:'#4a3322',back:'#5d4030',bar:'#d8c9a5',wingA:'#2fa87a',wingB:'#c8542a',spoke:'#5a6b2a',yoke:'#7e7b64',hub:'#2fa87a'},
+  plat:{deck:'#9c9886',side:'#7e7a68',ring:'#2f8a4a',ringIn:'#d9a640',post:'#c8b45a',rail:'#c8b45a',railH:0.1,fin:'none',ramp:'#9c9886'},cw:'jungle',tower:'jungle'};
+SF_TOWERS.jungle=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,pal}=T;const C=[H[0],H[1]],st=pal.stone;
+  const tiers=[[0,0.14,0.27,0.245],[0.14,0.27,0.215,0.195],[0.27,0.385,0.17,0.152],[0.385,0.49,0.13,0.115]];
+  item(H[1]+0.05,()=>{
+    tiers.forEach((t,ti)=>{
+      prism(C,t[0],t[1],t[2],t[3],4,0,st,F=>{
+        const nC=ti===0?5:4;for(let k=1;k<nC;k++)faceLine(F,k/nC,0,k/nC,1,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));
+        for(let j=0;j<nC;j++){const uu=((j+F.i)%2)?0.3:0.7;faceLine(F,j/nC,uu,(j+1)/nC,uu,sfShade(F.fc,-0.3),Math.max(0.5,Rs*0.004));}
+        if(ti===1||ti===2){/* carved fret band */const v0=0.36,v1=0.64,n=ti===1?9:7;faceQuad(F,0.04,v0,0.96,v1,sfShade(F.fc,-0.18),null);for(let k=0;k<n;k++){const u0=0.04+0.92*k/n,u1=0.04+0.92*(k+0.5)/n;faceQuad(F,u0,v0+(k%2?0.0:0.1),u1,v1-(k%2?0.1:0.0),sfShade(F.fc,-0.42),null);}}
+        if(ti===0&&F.i===0){}
+        /* moss on the lower edge */
+        const pts=[];for(let k=0;k<=10;k++)pts.push(P(F.pt(k/10,0.22+0.16*Math.abs(Math.sin(k*1.7+F.i)))));pts.push(P(F.pt(1,0)));pts.push(P(F.pt(0,0)));poly(pts,pal.moss,null);
+      });
+      if(ti<3)prism(C,t[1],t[1]+0.012,t[3]+0.008,t[3]+0.008,4,0,sfShade(st,0.12),null);});
+    prism(C,0.49,0.515,0.145,0.145,4,0,pal.gold,null,sfShade(pal.gold,-0.1));
+    sfNeck(T,0.515,'#7e7b64');
+    /* hanging vines */
+    [[0.7,0.0],[0.3,0.2],[0.55,0.5]].forEach((vv,vi)=>{const an=[0.55,1.35,2.35][vi],r=[0.2,0.18,0.205][vi];let first=true;ctx.strokeStyle=pal.vine;ctx.lineWidth=Math.max(1,Rs*0.01);ctx.lineCap='round';ctx.beginPath();
+      for(let z=0.5;z>=0.06;z-=0.02){const w=0.012*Math.sin(z*60+vi),px=C[0]+Math.cos(an)*r*(0.55+z*0.9)+w,py=C[1]+Math.sin(an)*r*(0.55+z*0.9),q=P([px,py,z]);first?ctx.moveTo(q[0],q[1]):ctx.lineTo(q[0],q[1]);first=false;}ctx.stroke();
+      for(let z=0.46;z>=0.1;z-=0.07){const px=C[0]+Math.cos(an)*r*(0.55+z*0.9),py=C[1]+Math.sin(an)*r*(0.55+z*0.9),q=P([px,py,z]);ctx.fillStyle='#3f9a48';ctx.beginPath();ctx.ellipse(q[0]+Rs*0.01,q[1],Rs*0.012,Rs*0.007,0.5,0,7);ctx.fill();}});
+  });};
+SF_CW.jungle=function(T){sfBandedCW(T,'#a8a58a','#c0bda0','#2f7a3a',0.074,0.15);};
+
+/* ---------- themed skins, batch 3: Nordic, Americana, Tiki, Caribbean, Retro-Future, Jurassic ---------- */
+function sfShield(T,F,u,v,rad,col){const {ctx,P,Rs,sfShade}=T;const q=P(F.pt(u,v)),r=Rs*rad;ctx.fillStyle=sfShade(col,-0.3);ctx.beginPath();ctx.ellipse(q[0],q[1],r*1.05,r*1.05,0,0,7);ctx.fill();ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(q[0]-r*0.05,q[1]-r*0.05,r*0.92,r*0.92,0,0,7);ctx.fill();
+  ctx.fillStyle='#c8ccd2';ctx.beginPath();ctx.ellipse(q[0]-r*0.05,q[1]-r*0.05,r*0.3,r*0.3,0,0,7);ctx.fill();ctx.strokeStyle='rgba(40,30,20,.55)';ctx.lineWidth=Math.max(0.4,r*0.12);ctx.beginPath();ctx.ellipse(q[0]-r*0.05,q[1]-r*0.05,r*0.92,r*0.92,0,0,7);ctx.stroke();}
+function sfDragon(T,p,dir,s,col){const {ctx,P,Rs,poly,sfShade}=T;const q=P(p),k=Rs*s*dir;
+  const pts=[[0,0],[-0.01,-0.03],[0.0,-0.06],[0.03,-0.085],[0.065,-0.07],[0.045,-0.062],[0.025,-0.055],[0.018,-0.03],[0.026,0]];
+  ctx.beginPath();pts.forEach((a,i)=>{const x=q[0]+a[0]*k,y=q[1]+a[1]*Math.abs(k);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=sfShade(col,-0.5);ctx.lineWidth=Math.max(0.4,Rs*0.004);ctx.stroke();
+  ctx.fillStyle='#e0b040';ctx.beginPath();ctx.arc(q[0]+0.04*k,q[1]-0.07*Math.abs(k),Math.max(0.5,Rs*0.0045),0,7);ctx.fill();}
+/* ===== NORDIC: tarred stave-church tower with stacked shingled roofs, dragon-head finials and a band of round shields ===== */
+SF_SKINS.nordic={name:'Nordic',acc:'#3a7ab8',
+  pal:{tar:'#3b2a1f',wood:'#8a5a33',shingle:'#5a4a3a',stone:'#6b6a66',red:'#b3342c',blue:'#2f5f8a',gold:'#d9a640',iron:'#8a929c'},
+  hub:{col:'#4a505a',ring:'#3a7ab8'},boom:{chord:'#3b2a1f',brace:'#8a5a33'},
+  seat:{pan:'#2a1f18',back:'#4a3426',bar:'#d8c9a5',wingA:'#b3342c',wingB:'#2f5f8a',spoke:'#6a5a48',yoke:'#4a505a',hub:'#3a7ab8'},
+  plat:{deck:'#7a5a3a',side:'#3b2a1f',ring:'#2f5f8a',ringIn:'#b3342c',post:'#3b2a1f',rail:'#8a5a33',railH:0.105,fin:'spike',planks:true,ramp:'#7a5a3a'},cw:'nordic',tower:'nordic'};
+SF_TOWERS.nordic=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,arch,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const planks=(F,n)=>{for(let k=1;k<n;k++)faceLine(F,0,k/n,1,k/n,sfShade(F.fc,-0.3),bw);};
+  const shingles=(F,rows)=>{for(let k=1;k<rows;k++)faceLine(F,k/rows,0,k/rows,1,sfShade(F.fc,-0.35),bw);for(let k=0;k<rows;k++)for(let j=1;j<6;j++){const u=j/6+((k%2)?0.08:-0.08);faceLine(F,k/rows,u,(k+1)/rows,u,sfShade(F.fc,-0.2),bw*0.8);}};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.06,0.24,0.225,4,0,pal.stone,F=>faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw));
+    prism(C,0.06,0.30,0.21,0.19,4,0,pal.tar,F=>{planks(F,10);
+      faceQuad(F,0.04,0.80,0.96,0.92,pal.wood,null);for(let k=0;k<8;k++){const u=(k+0.5)/8;poly([P(F.pt(u-0.05,0.8)),P(F.pt(u+0.05,0.8)),P(F.pt(u,0.92))],sfShade(pal.tar,0.0),null);}
+      [0.2,0.5,0.8].forEach((u,k)=>sfShield(T,F,u,0.45,0.027,(k+F.i)%3===0?pal.red:((k+F.i)%3===1?pal.blue:pal.gold)));});
+    prism(C,0.30,0.325,0.275,0.275,4,0,pal.tar,null);
+    prism(C,0.325,0.405,0.275,0.155,4,0,pal.shingle,F=>shingles(F,5),sfShade(pal.shingle,-0.2));
+    [0,Math.PI/2,Math.PI].forEach(an=>sfDragon(T,[C[0]+Math.cos(an)*0.275,C[1]+Math.sin(an)*0.275,0.33],an===Math.PI?-1:1,0.9,pal.tar));
+    prism(C,0.405,0.51,0.155,0.145,4,0,pal.tar,F=>{planks(F,7);arch(F,F.Wf*0.5,0.03,F.Wf*0.22,0.04,'#1a120c',sfShade(pal.wood,0),false);});
+    prism(C,0.51,0.535,0.215,0.215,4,0,pal.tar,null);
+    prism(C,0.535,0.625,0.215,0.065,4,0,pal.shingle,F=>shingles(F,5),sfShade(pal.shingle,-0.2));
+    [0,Math.PI/2,Math.PI].forEach(an=>sfDragon(T,[C[0]+Math.cos(an)*0.215,C[1]+Math.sin(an)*0.215,0.54],an===Math.PI?-1:1,0.7,pal.tar));
+    sfNeck(T,0.625,'#3b2a1f');
+  });};
+SF_CW.nordic=function(T){sfBandedCW(T,'#4a3426','#5a4535','#8a929c',0.074,0.15);};
+/* ===== AMERICANA: red-brick Victorian tower with cream quoins, striped awnings, a mansard roof and patriotic bunting ===== */
+SF_SKINS.americana={name:'Americana',acc:'#c43a30',
+  pal:{brick:'#a8423a',cream:'#f1e6cf',slate:'#4a5568',blue:'#2a4a8a',red:'#c43a30',stone:'#8c8a85'},
+  hub:{col:'#f1e6cf',ring:'#c43a30'},boom:{chord:'#f1e6cf',brace:'#c43a30'},
+  seat:{pan:'#2a4a8a',back:'#3a5a9a',bar:'#f1e6cf',wingA:'#c43a30',wingB:'#f1e6cf',spoke:'#2a4a8a',yoke:'#f1e6cf',hub:'#2a4a8a'},
+  plat:{deck:'#b8a98a',side:'#a8423a',ring:'#c43a30',ringIn:'#f1e6cf',post:'#f1e6cf',rail:'#2a4a8a',railH:0.11,fin:'ball',ramp:'#b8a98a'},cw:'americana',tower:'americana'};
+SF_TOWERS.americana=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,arch,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0042);
+  const brick=(F,n)=>{for(let k=1;k<n;k++)faceLine(F,k/n,0,k/n,1,sfShade(F.fc,-0.26),bw);for(let j=0;j<n;j++){const o=(j+F.i)%2?0.17:0.0;for(let u=0.17+o;u<1;u+=0.34)faceLine(F,j/n,u,(j+1)/n,u,sfShade(F.fc,-0.18),bw*0.8);}};
+  const awning=(F,u0,u1,v0,v1)=>{const n=6;for(let k=0;k<n;k++){const a=u0+(u1-u0)*k/n,b=u0+(u1-u0)*(k+1)/n;poly([P(F.pt(a,v1)),P(F.pt(b,v1)),P(F.pt(b,v0)),P(F.pt(a,v0))],k%2?pal.cream:pal.red,sfShade(pal.red,-0.4),bw);}};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.07,0.235,0.22,4,0,pal.stone,F=>faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw));
+    prism(C,0.07,0.32,0.215,0.2,4,0,pal.brick,F=>{brick(F,11);faceLine(F,0,0,1,0,pal.cream,bw*3);faceLine(F,0,1,1,1,pal.cream,bw*3);
+      arch(F,F.Wf*0.5,0.05,F.Wf*0.3,0.08,'#2a2f3a',pal.cream,false);awning(F,0.28,0.72,0.58,0.72);faceQuad(F,0.3,0.03,0.7,0.06,pal.cream,null);});
+    prism(C,0.32,0.345,0.235,0.235,4,0,pal.cream,null);
+    prism(C,0.345,0.50,0.2,0.19,4,0,pal.brick,F=>{brick(F,8);faceLine(F,0,0,1,0,pal.cream,bw*3);faceLine(F,0,1,1,1,pal.cream,bw*3);[0.3,0.7].forEach(c=>arch(F,F.Wf*c,0.035,F.Wf*0.17,0.05,'#2a2f3a',pal.cream,false));});
+    prism(C,0.50,0.525,0.225,0.225,4,0,pal.cream,null);
+    prism(C,0.525,0.60,0.215,0.155,4,0,pal.slate,F=>{for(let k=1;k<5;k++)faceLine(F,k/5,0,k/5,1,sfShade(F.fc,-0.3),bw);for(let u=0.1;u<1;u+=0.1)faceLine(F,0,u,1,u,sfShade(F.fc,-0.15),bw*0.7);
+      faceQuad(F,0.4,0.25,0.6,0.6,pal.cream,sfShade(pal.cream,-0.4));faceQuad(F,0.44,0.3,0.56,0.54,'#2a2f3a',null);});
+    prism(C,0.60,0.64,0.155,0.07,4,0,sfShade(pal.slate,0.1),F=>{for(let k=1;k<3;k++)faceLine(F,k/3,0,k/3,1,sfShade(F.fc,-0.3),bw);},sfShade(pal.slate,-0.1));
+    sfNeck(T,0.64,'#f1e6cf');
+    const cols=[pal.red,pal.cream,pal.blue];
+    sfBunting(T,[sfCorner(C,0.225,0,0.465),sfCorner(C,0.225,Math.PI/2,0.465),sfCorner(C,0.225,Math.PI,0.465)],cols,7,0.03,0.04);
+    sfBunting(T,[sfCorner(C,0.24,0,0.30),sfCorner(C,0.24,Math.PI/2,0.30),sfCorner(C,0.24,Math.PI,0.30)],cols.slice().reverse(),7,0.03,0.04);
+  });};
+SF_CW.americana=function(T){sfBandedCW(T,'#c43a30','#d8625a','#f1e6cf',0.074,0.15);};
+/* ===== TIKI: carved totem tower with stacked tiki masks, bamboo bands, a palm-thatch cap and flaming torches ===== */
+SF_SKINS.tiki={name:'Tiki',acc:'#1f8a7a',
+  pal:{wood:'#5a3a22',woodL:'#8a5a33',bamboo:'#c8b45a',thatch:'#c8a050',teal:'#1f8a7a',red:'#b3342c',lava:'#4a4048'},
+  hub:{col:'#5a3a22',ring:'#1f8a7a'},boom:{chord:'#c8b45a',brace:'#5a3a22'},
+  seat:{pan:'#3a2418',back:'#5a3a22',bar:'#e8d8a8',wingA:'#1f8a7a',wingB:'#b3342c',spoke:'#8a6a3a',yoke:'#5a3a22',hub:'#1f8a7a'},
+  plat:{deck:'#9a7a52',side:'#5a3a22',ring:'#1f8a7a',ringIn:'#b3342c',post:'#c8b45a',rail:'#c8b45a',railH:0.1,fin:'ball',planks:true,ramp:'#9a7a52'},cw:'tiki',tower:'tiki'};
+SF_TOWERS.tiki=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,pal}=T;const C=[H[0],H[1]],rot=Math.PI/8,bw=Math.max(0.6,Rs*0.0045);
+  const mask=(F,v0,v1,teal)=>{const q=P(F.pt(0.5,(v0+v1)/2)),w=Rs*0.05,h=Rs*(v1-v0)*F.Hf*0.5;
+    ctx.fillStyle=sfShade(pal.woodL,-0.1);ctx.beginPath();ctx.ellipse(q[0],q[1],w,h*1.05,0,0,7);ctx.fill();ctx.fillStyle=pal.woodL;ctx.beginPath();ctx.ellipse(q[0]-w*0.05,q[1],w*0.92,h*0.97,0,0,7);ctx.fill();
+    ctx.fillStyle=teal;ctx.beginPath();ctx.moveTo(q[0]-w*0.9,q[1]-h*0.55);ctx.lineTo(q[0],q[1]-h*1.5);ctx.lineTo(q[0]+w*0.9,q[1]-h*0.55);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#1c1008';[-1,1].forEach(s=>{ctx.beginPath();ctx.ellipse(q[0]+s*w*0.42,q[1]-h*0.25,w*0.2,h*0.2,0,0,7);ctx.fill();});ctx.fillStyle='#ffb030';[-1,1].forEach(s=>{ctx.beginPath();ctx.arc(q[0]+s*w*0.42,q[1]-h*0.25,Math.max(0.5,w*0.08),0,7);ctx.fill();});
+    ctx.fillStyle='#1c1008';ctx.fillRect(q[0]-w*0.1,q[1]-h*0.1,w*0.2,h*0.4);ctx.fillRect(q[0]-w*0.6,q[1]+h*0.42,w*1.2,h*0.34);ctx.fillStyle='#f0e6c8';for(let k=0;k<4;k++)ctx.fillRect(q[0]-w*0.5+k*w*0.28,q[1]+h*0.44,w*0.14,h*0.14);};
+  const torch=(x,y)=>{tube([x,y,0],[x,y,0.17],lw(0.014),pal.bamboo);const q=P([x,y,0.2]),s=Rs;ctx.fillStyle='rgba(255,170,40,.28)';ctx.beginPath();ctx.arc(q[0],q[1],s*0.045,0,7);ctx.fill();ctx.fillStyle='#ff8a1c';ctx.beginPath();ctx.moveTo(q[0],q[1]-s*0.05);ctx.quadraticCurveTo(q[0]+s*0.028,q[1]-s*0.01,q[0],q[1]+s*0.02);ctx.quadraticCurveTo(q[0]-s*0.028,q[1]-s*0.01,q[0],q[1]-s*0.05);ctx.fill();ctx.fillStyle='#ffe070';ctx.beginPath();ctx.moveTo(q[0],q[1]-s*0.03);ctx.quadraticCurveTo(q[0]+s*0.012,q[1]-s*0.005,q[0],q[1]+s*0.012);ctx.quadraticCurveTo(q[0]-s*0.012,q[1]-s*0.005,q[0],q[1]-s*0.03);ctx.fill();};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.05,0.215,0.19,8,rot,pal.lava,F=>faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw));
+    prism(C,0.05,0.48,0.155,0.12,8,rot,pal.wood,F=>{
+      faceLine(F,0,0,1,0,sfShade(F.fc,0.18),bw*1.4);
+      [0.22,0.49,0.76].forEach(v=>{faceQuad(F,0,v-0.02,1,v+0.02,pal.bamboo,null);faceLine(F,v-0.02,0,v-0.02,1,sfShade(pal.bamboo,-0.4),bw);faceLine(F,v+0.02,0,v+0.02,1,sfShade(pal.bamboo,-0.4),bw);});
+      if(F.i===1){mask(F,0.04,0.2,pal.teal);mask(F,0.26,0.47,pal.red);mask(F,0.53,0.74,pal.teal);mask(F,0.8,0.96,pal.red);}
+      else{for(let k=0;k<4;k++){const v=0.12+k*0.22;poly([P(F.pt(0.5,v-0.06)),P(F.pt(0.8,v)),P(F.pt(0.5,v+0.06)),P(F.pt(0.2,v))],k%2?pal.teal:pal.red,null);}}
+    });
+    prism(C,0.48,0.505,0.19,0.19,8,rot,pal.bamboo,null);
+    prism(C,0.505,0.63,0.2,0.05,16,0,pal.thatch,F=>{faceLine(F,0,0,1,0,sfShade(F.fc,-0.25),bw);faceLine(F,0,0.5,1,0.5,sfShade(F.fc,-0.15),bw*0.8);},sfShade(pal.thatch,-0.2));
+    for(let k=0;k<=18;k++){const an=Math.PI*k/18,r=0.2,p=[C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,0.505],q=P(p);ctx.strokeStyle=sfShade(pal.thatch,k%2?-0.2:0.05);ctx.lineWidth=Math.max(0.8,Rs*0.009);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0],q[1]+Rs*(0.028+0.012*((k*7)%3)));ctx.stroke();}
+    sfNeck(T,0.63,'#c8b45a');
+    torch(C[0]-0.2,C[1]+0.16);torch(C[0]+0.2,C[1]+0.16);
+  });};
+SF_CW.tiki=function(T){sfBandedCW(T,'#5a3a22','#7a5a3a','#1f8a7a',0.074,0.15);};
+/* ===== CARIBBEAN: a pirate ship's mast on a timber deck, with crow's nest, yards, furled sails and rigging ===== */
+SF_SKINS.caribbean={name:'Caribbean',acc:'#2fb0c0',
+  pal:{wood:'#6b4528',deck:'#7a5a3a',sail:'#eadfc3',rope:'#c8b88a',coral:'#f06a8a',teal:'#2fb0c0',flag:'#1d1d22'},
+  hub:{col:'#6b4528',ring:'#2fb0c0'},boom:{chord:'#7a5a3a',brace:'#c8b88a'},
+  seat:{pan:'#3a2418',back:'#5a3a22',bar:'#eadfc3',wingA:'#f06a8a',wingB:'#2fb0c0',spoke:'#c8b88a',yoke:'#6b4528',hub:'#f06a8a'},
+  plat:{deck:'#a88458',side:'#6b4528',ring:'#2fb0c0',ringIn:'#f06a8a',post:'#6b4528',rail:'#c8b88a',railH:0.1,fin:'ball',planks:true,ramp:'#a88458'},cw:'caribbean',tower:'caribbean'};
+SF_TOWERS.caribbean=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,sfShade,poly,tube,cyl,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const nest=[[-1,-0.7],[1,-0.7],[-1,0.7],[1,0.7]].map(s=>[C[0]+s[0]*0.12,C[1]+s[1]*0.12,0.46]),foot=[[-1,-0.7],[1,-0.7],[-1,0.7],[1,0.7]].map(s=>[C[0]+s[0]*0.21,C[1]+s[1]*0.15,0.07]);
+  const shroud=(i)=>{tube(foot[i],nest[i],lw(0.007),pal.rope);for(let k=1;k<6;k++){const t=k/6,p=V.lerp(foot[i],nest[i],t);tube(V.add(p,[-0.016,0,0]),V.add(p,[0.016,0,0]),lw(0.005),pal.rope);}};
+  const yard=(z,len,sailR)=>{tube([C[0]-len,C[1],z],[C[0]+len,C[1],z],lw(0.016),pal.wood);cyl([C[0]-len*0.8,C[1]+0.008,z-0.02],[C[0]+len*0.8,C[1]+0.008,z-0.02],sailR,pal.sail,sfShade(pal.sail,-0.1),14);
+    [-0.6,-0.2,0.2,0.6].forEach(f=>{cyl([C[0]+len*f-0.006,C[1]+0.008,z-0.02],[C[0]+len*f+0.006,C[1]+0.008,z-0.02],sailR+0.004,'#8a7a58','#8a7a58',14);});};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.075,0.235,0.22,12,0,pal.deck,F=>{for(let k=1;k<3;k++)faceLine(F,k/3,0,k/3,1,sfShade(F.fc,-0.3),bw);},sfShade(pal.deck,0.08));
+    prism(C,0.075,0.09,0.235,0.235,12,0,pal.wood,null);
+    shroud(0);shroud(1);
+    prism(C,0.09,0.50,0.078,0.055,12,0,pal.wood,F=>faceLine(F,0,0,1,0,sfShade(F.fc,0.2),bw));
+    yard(0.37,0.2,0.026);yard(0.24,0.23,0.03);
+    /* pennant on the lower yard end */
+    {const q=P([C[0]-0.23,C[1],0.24]);ctx.fillStyle=pal.flag;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-T.fl*Rs*0.06,q[1]+Rs*0.012);ctx.lineTo(q[0],q[1]+Rs*0.026);ctx.fill();}
+    prism(C,0.44,0.455,0.145,0.145,12,0,'#4a2e1a',null,'#3a2414');
+    prism(C,0.455,0.51,0.14,0.14,12,0,pal.deck,F=>faceLine(F,0,0.5,1,0.5,sfShade(F.fc,-0.3),bw)&&faceLine(F,0,0,1,0,sfShade(F.fc,-0.3),bw));
+    prism(C,0.51,0.522,0.15,0.15,12,0,pal.wood,null);
+    shroud(2);shroud(3);
+    {const q=P([C[0]+0.11,C[1]+0.12,0.40]);ctx.fillStyle='rgba(255,200,80,.3)';ctx.beginPath();ctx.arc(q[0],q[1],Rs*0.03,0,7);ctx.fill();ctx.fillStyle='#ffd070';ctx.fillRect(q[0]-Rs*0.008,q[1]-Rs*0.012,Rs*0.016,Rs*0.024);}
+    sfNeck(T,0.522,'#6b4528');
+  });};
+SF_CW.caribbean=function(T){sfBandedCW(T,'#6b4528','#8a6a3a','#2fb0c0',0.074,0.15);};
+/* ===== RETRO-FUTURE: slender white needle tower with a glowing blue-ringed saucer pod and swept fins ===== */
+SF_SKINS.retro={name:'Retro-Future',acc:'#2f9bd8',
+  pal:{white:'#f4f7fa',silver:'#c9d2da',blue:'#2f9bd8',glass:'#bfe3f6',dark:'#1d2a3a'},
+  hub:{col:'#f4f7fa',ring:'#2f9bd8'},boom:{chord:'#f4f7fa',brace:'#2f9bd8'},
+  seat:{pan:'#1d2a3a',back:'#2f4a66',bar:'#2f9bd8',wingA:'#2f9bd8',wingB:'#f4f7fa',spoke:'#c9d2da',yoke:'#f4f7fa',hub:'#2f9bd8'},
+  plat:{deck:'#d5dde5',side:'#f4f7fa',ring:'#2f9bd8',ringIn:'#f4f7fa',post:'#f4f7fa',rail:'#2f9bd8',railH:0.1,fin:'ball',ramp:'#d5dde5'},cw:'retro',tower:'retro'};
+SF_TOWERS.retro=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,shadow,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.8,Rs*0.006);
+  [[-0.21,-0.12],[0.21,-0.12],[-0.17,0.14],[0.17,0.14]].forEach(o=>{const foot=[C[0]+o[0],C[1]+o[1],0],top=[C[0]+o[0]*0.2,C[1]+o[1]*0.2,0.34];
+    item(foot[1]-0.01+(o[1]>0?0.2:0),()=>{shadow(foot,0.04,0.03,0.2);tube(foot,top,lw(0.03),pal.white);const f=P(foot);ctx.fillStyle=pal.silver;ctx.beginPath();ctx.ellipse(f[0],f[1],Rs*0.04,Rs*0.017,0,0,7);ctx.fill();});});
+  const ring=(z,r,front)=>{ctx.strokeStyle=pal.blue;ctx.lineWidth=Math.max(1,Rs*0.012);ctx.beginPath();const a0=front?0:Math.PI,a1=front?Math.PI:Math.PI*2;for(let k=0;k<=24;k++){const an=a0+(a1-a0)*k/24,q=P([C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r,z]);k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.05,0.17,0.15,24,0,pal.silver,null,sfShade(pal.silver,0.1));
+    ring(0.2,0.12,false);
+    prism(C,0.05,0.40,0.1,0.062,24,0,pal.white,F=>{if(F.i%6===3)faceLine(F,0.02,0.5,0.98,0.5,pal.blue,bw*1.3);});
+    ring(0.2,0.12,true);
+    prism(C,0.40,0.425,0.06,0.2,24,0,pal.white,null);
+    prism(C,0.425,0.46,0.2,0.2,24,0,pal.white,F=>{faceQuad(F,0,0.3,1,0.7,pal.blue,null);if(F.i%2)faceQuad(F,0.2,0.34,0.8,0.66,'#8fd2f5',null);});
+    prism(C,0.46,0.475,0.2,0.185,24,0,pal.silver,null);
+    prism(C,0.475,0.54,0.185,0.075,24,0,pal.glass,F=>{if(F.i%3===0)faceLine(F,0,0.5,1,0.5,'#ffffff',bw*0.8);},pal.white);
+    sfNeck(T,0.54,'#f4f7fa');
+  });};
+SF_CW.retro=function(T){sfBandedCW(T,'#f4f7fa','#dfe6ec','#2f9bd8',0.074,0.15);};
+/* ===== JURASSIC ISLAND: tan stone and dark-timber lodge tower crowned by a cage of giant fossil ribs and lit amber slits ===== */
+SF_SKINS.jurassic={name:'Jurassic island',acc:'#d98a1f',
+  pal:{stone:'#b8a98a',timber:'#4a3426',amber:'#f2a22a',bone:'#efe6cf',green:'#2f6a3a',dark:'#2a2018'},
+  hub:{col:'#3a2a20',ring:'#f2a22a'},boom:{chord:'#4a3426',brace:'#f2a22a'},
+  seat:{pan:'#2a2018',back:'#4a3426',bar:'#efe6cf',wingA:'#f2a22a',wingB:'#2f6a3a',spoke:'#8a7a5a',yoke:'#3a2a20',hub:'#f2a22a'},
+  plat:{deck:'#8a8272',side:'#4a3426',ring:'#f2a22a',ringIn:'#efe6cf',post:'#4a3426',rail:'#4a3426',railH:0.11,fin:'ball',ramp:'#8a8272'},cw:'jurassic',tower:'jurassic'};
+SF_TOWERS.jurassic=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const rib=(an)=>{const pts=[];for(let k=0;k<=10;k++){const s=k/10,r=0.13+0.075*Math.sin(Math.PI*Math.min(1,s*1.05)),z=0.325+0.2*s;pts.push([C[0]+Math.cos(an)*r*(1-0.55*s*s),C[1]+Math.sin(an)*r*(1-0.55*s*s),z]);}for(let k=0;k<10;k++)tube(pts[k],pts[k+1],lw(0.028),pal.bone);};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.14,0.255,0.23,4,0,pal.stone,F=>{for(let k=1;k<4;k++)faceLine(F,k/4,0,k/4,1,sfShade(F.fc,-0.3),bw);for(let j=0;j<4;j++){const uu=((j+F.i)%2)?0.3:0.7;faceLine(F,j/4,uu,(j+1)/4,uu,sfShade(F.fc,-0.3),bw);}});
+    prism(C,0.14,0.30,0.22,0.205,4,0,pal.timber,F=>{for(let u=0.1;u<1;u+=0.1)faceLine(F,0,u,1,u,sfShade(F.fc,-0.3),bw);faceLine(F,0,0,1,0,sfShade(F.fc,0.2),bw*1.5);faceLine(F,0,1,1,1,sfShade(F.fc,0.2),bw*1.5);
+      [0.3,0.7].forEach(u=>{faceQuad(F,u-0.05,0.2,u+0.05,0.8,pal.amber,sfShade(pal.dark,0));});});
+    prism(C,0.30,0.325,0.235,0.235,4,0,pal.stone,null,sfShade(pal.stone,-0.25));
+    /* rib cage: back ribs, dark core with amber light strips, then front ribs */
+    const angs=[];for(let k=0;k<8;k++)angs.push(k*Math.PI/4+Math.PI/8);
+    angs.filter(a=>Math.sin(a)<0).forEach(rib);
+    prism(C,0.325,0.525,0.075,0.06,12,0,pal.dark,F=>{if(F.i%3===1)faceQuad(F,0.3,0.04,0.7,0.96,pal.amber,null);});
+    angs.filter(a=>Math.sin(a)>=0).forEach(rib);
+    prism(C,0.50,0.54,0.12,0.1,12,0,pal.stone,null,sfShade(pal.stone,-0.2));
+    sfNeck(T,0.54,'#3a2a20');
+  });};
+SF_CW.jurassic=function(T){sfBandedCW(T,'#b8a98a','#cfc2a4','#f2a22a',0.074,0.15);};
+
+/* ---------- themed skins, batch 4: Galactic outpost, China, Japan, Rome, Greece, Babylon, Egypt ---------- */
+function sfFlick(T,C,r,z,col,angs,L,rise,wd){const {P,V,poly,sfShade,Rs}=T;(angs||[0,Math.PI/2,Math.PI]).forEach(an=>{const ca=Math.cos(an),sa=Math.sin(an),a=[C[0]+ca*r,C[1]+sa*r,z],tip=[C[0]+ca*(r+L),C[1]+sa*(r+L),z+rise],tg=[-sa*(wd||0.03),ca*(wd||0.03),0];
+  poly([P(V.sub(a,tg)),P(V.add(a,tg)),P(tip)],col,sfShade(col,-0.4),Math.max(0.4,Rs*0.004));});}
+/* ===== GALACTIC OUTPOST: salvaged moisture-vaporator tower with fins, riveted bands, pipes, a scrap dish and a teal beacon ===== */
+SF_SKINS.galactic={name:'Galactic outpost',acc:'#35c0b8',
+  pal:{sand:'#c9a878',rust:'#a0603a',metal:'#6b7077',teal:'#35c0b8',dark:'#2a2622',orange:'#e08a3a'},
+  hub:{col:'#6b7077',ring:'#35c0b8'},boom:{chord:'#8a5a3a',brace:'#35c0b8'},
+  seat:{pan:'#2a2622',back:'#4a443c',bar:'#e0c890',wingA:'#a0603a',wingB:'#35c0b8',spoke:'#6b7077',yoke:'#6b7077',hub:'#35c0b8'},
+  plat:{deck:'#b8996a',side:'#a0603a',ring:'#35c0b8',ringIn:'#2a2622',post:'#6b7077',rail:'#a0603a',railH:0.1,fin:'none',ramp:'#b8996a'},cw:'galactic',tower:'galactic'};
+SF_TOWERS.galactic=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const fin=an=>{const er=[Math.cos(an),Math.sin(an),0],et=[-Math.sin(an),Math.cos(an),0];box([C[0]+er[0]*0.125,C[1]+er[1]*0.125,0.27],V.mul(er,0.028),V.mul(et,0.006),[0,0,0.13],pal.metal);};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.075,0.235,0.2,12,0,pal.sand,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw);faceLine(F,0.2,0.3,0.2,0.3,'#000',0.1);});
+    prism(C,0.075,0.09,0.205,0.205,12,0,pal.rust,null,sfShade(pal.rust,-0.1));
+    const back=[Math.PI*1.25,Math.PI*1.75],front=[Math.PI*0.25,Math.PI*0.75];
+    back.forEach(fin);
+    prism(C,0.09,0.46,0.13,0.1,16,0,pal.sand,F=>{
+      for(let k=1;k<6;k++)faceLine(F,k/6,0,k/6,1,k%2?pal.rust:sfShade(F.fc,-0.28),k%2?bw*2.2:bw);
+      for(let k=0;k<6;k++)if(k%2)faceLine(F,(k+0.5)/6,0.5,(k+0.5)/6,0.5,'#000',0.1);
+      if(F.i%4===1)faceLine(F,0.04,0.5,0.96,0.5,pal.teal,bw*1.6);
+      faceQuad(F,0.1,0.62,0.45,0.7,sfShade(F.fc,-0.18),null);});
+    front.forEach(fin);
+    prism(C,0.46,0.50,0.125,0.125,16,0,pal.metal,F=>{faceQuad(F,0.3,0.3,0.7,0.7,pal.dark,null);});
+    prism(C,0.50,0.57,0.1,0.06,16,0,pal.rust,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw);},pal.metal);
+    sfNeck(T,0.57,'#6b7077');
+    /* pipe run + dish + beacon mast */
+    tube([C[0]-0.17,C[1]+0.06,0.075],[C[0]-0.17,C[1]+0.06,0.36],lw(0.016),pal.metal);tube([C[0]-0.17,C[1]+0.06,0.36],[C[0]-0.11,C[1]+0.03,0.4],lw(0.016),pal.metal);tube([C[0]-0.12,C[1]+0.04,0.2],[C[0]-0.075,C[1]+0.02,0.2],lw(0.01),pal.rust);
+    const q=P([C[0]+0.16,C[1]+0.06,0.52]);tube([C[0]+0.13,C[1]+0.05,0.4],[C[0]+0.16,C[1]+0.06,0.5],lw(0.01),pal.metal);
+    ctx.fillStyle=pal.rust;ctx.strokeStyle=pal.dark;ctx.lineWidth=Math.max(0.5,Rs*0.005);ctx.beginPath();ctx.ellipse(q[0],q[1],Rs*0.055,Rs*0.04,-0.5,0,7);ctx.fill();ctx.stroke();ctx.fillStyle=pal.sand;ctx.beginPath();ctx.ellipse(q[0]+Rs*0.005,q[1]+Rs*0.003,Rs*0.04,Rs*0.026,-0.5,0,7);ctx.fill();ctx.fillStyle=pal.teal;ctx.beginPath();ctx.arc(q[0]+Rs*0.012,q[1]+Rs*0.004,Math.max(0.8,Rs*0.007),0,7);ctx.fill();
+    tube([C[0]-0.1,C[1]-0.05,0.5],[C[0]-0.1,C[1]-0.05,0.7],lw(0.007),pal.metal);const b=P([C[0]-0.1,C[1]-0.05,0.71]);ctx.fillStyle='rgba(53,192,184,.35)';ctx.beginPath();ctx.arc(b[0],b[1],Rs*0.02,0,7);ctx.fill();ctx.fillStyle='#8ff5ec';ctx.beginPath();ctx.arc(b[0],b[1],Math.max(0.8,Rs*0.008),0,7);ctx.fill();
+  });};
+SF_CW.galactic=function(T){sfBandedCW(T,'#8a5a3a','#a0603a','#35c0b8',0.074,0.15);};
+/* ===== CHINA: marble terrace, vermilion gate tower with gold studs, teal bracket bands and two upswept yellow-tile roofs ===== */
+SF_SKINS.china={name:'China',acc:'#b3282a',
+  pal:{red:'#b3282a',gold:'#e0b030',marble:'#ece6d8',teal:'#2a7a8a',tile:'#e8b82a',dark:'#2a1a14'},
+  hub:{col:'#b3282a',ring:'#e0b030'},boom:{chord:'#b3282a',brace:'#e0b030'},
+  seat:{pan:'#2a1a14',back:'#4a2a22',bar:'#e0b030',wingA:'#b3282a',wingB:'#e0b030',spoke:'#e0b030',yoke:'#b3282a',hub:'#e0b030'},
+  plat:{deck:'#d8d0be',side:'#ece6d8',ring:'#b3282a',ringIn:'#e0b030',post:'#ece6d8',rail:'#ece6d8',railH:0.1,fin:'ball',ramp:'#d8d0be'},cw:'china',tower:'china'};
+SF_TOWERS.china=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,arch,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const tiles=(F,rows)=>{for(let k=1;k<rows;k++)faceLine(F,k/rows,0,k/rows,1,sfShade(F.fc,-0.3),bw);for(let u=0.08;u<1;u+=0.08)faceLine(F,0,u,1,u,sfShade(F.fc,-0.16),bw*0.8);};
+  const studs=(F,v0,v1,nu,nv)=>{for(let a=0;a<nv;a++)for(let b=0;b<nu;b++){const q=P(F.pt(0.1+0.8*(b+0.5)/nu,v0+(v1-v0)*(a+0.5)/nv));ctx.fillStyle=pal.gold;ctx.beginPath();ctx.arc(q[0],q[1],Math.max(0.6,Rs*0.0055),0,7);ctx.fill();}};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.045,0.27,0.255,4,0,pal.marble,F=>faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.25),bw));
+    prism(C,0.045,0.085,0.235,0.22,4,0,sfShade(pal.marble,-0.04),null);
+    prism(C,0.085,0.30,0.18,0.172,4,0,pal.red,F=>{faceLine(F,0,0,1,0,pal.gold,bw*2);faceLine(F,0,1,1,1,pal.gold,bw*2);
+      if(F.i===0){faceQuad(F,0.28,0.04,0.72,0.66,sfShade(pal.red,-0.35),pal.gold);faceLine(F,0.04,0.5,0.66,0.5,pal.gold,bw*1.4);studs(F,0.1,0.62,5,5);}
+      else{faceQuad(F,0.25,0.3,0.75,0.78,'#3a1a14',pal.gold);for(let k=1;k<4;k++){faceLine(F,0.3,0.25+0.5*k/4,0.78,0.25+0.5*k/4,pal.gold,bw*0.8);faceLine(F,0.3+0.48*k/4,0.25,0.3+0.48*k/4,0.75,pal.gold,bw*0.8);}}});
+    prism(C,0.30,0.325,0.2,0.2,4,0,pal.teal,F=>{for(let k=1;k<8;k++)faceLine(F,0.2,k/8,0.8,k/8,pal.gold,bw);},null);
+    prism(C,0.325,0.395,0.305,0.175,4,0,pal.tile,F=>tiles(F,4),sfShade(pal.tile,-0.2));
+    sfFlick(T,C,0.305,0.325,pal.tile,[0,Math.PI/2,Math.PI],0.045,0.045,0.04);
+    prism(C,0.395,0.49,0.16,0.15,4,0,pal.red,F=>{faceLine(F,0,0,1,0,pal.gold,bw*2);faceLine(F,0,1,1,1,pal.gold,bw*2);faceQuad(F,0.3,0.3,0.7,0.8,'#3a1a14',pal.gold);faceLine(F,0.3,0.5,0.8,0.5,pal.gold,bw*0.8);faceLine(F,0.55,0.3,0.55,0.8,pal.gold,bw*0.8);});
+    prism(C,0.49,0.51,0.18,0.18,4,0,pal.teal,null);
+    prism(C,0.51,0.605,0.25,0.062,4,0,pal.tile,F=>tiles(F,4),sfShade(pal.tile,-0.2));
+    sfFlick(T,C,0.25,0.51,pal.tile,[0,Math.PI/2,Math.PI],0.04,0.04,0.035);
+    sfNeck(T,0.605,'#b3282a');
+  });};
+SF_CW.china=function(T){sfBandedCW(T,'#b3282a','#d04a4a','#e0b030',0.074,0.15);};
+/* ===== JAPAN: three-tier pagoda with white plaster walls, dark timber frames, red balconies and upswept slate-tile eaves ===== */
+SF_SKINS.japan={name:'Japan',acc:'#c43a3a',
+  pal:{plaster:'#f1ede2',timber:'#4a3426',slate:'#3a4658',red:'#c43a3a',stone:'#9a9890',gold:'#d9a640'},
+  hub:{col:'#3a4658',ring:'#c43a3a'},boom:{chord:'#4a3426',brace:'#c43a3a'},
+  seat:{pan:'#2a1f18',back:'#4a3426',bar:'#f1ede2',wingA:'#c43a3a',wingB:'#f1ede2',spoke:'#4a3426',yoke:'#3a4658',hub:'#c43a3a'},
+  plat:{deck:'#a89a82',side:'#4a3426',ring:'#c43a3a',ringIn:'#f1ede2',post:'#4a3426',rail:'#c43a3a',railH:0.1,fin:'none',planks:true,ramp:'#a89a82'},cw:'japan',tower:'japan'};
+SF_TOWERS.japan=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const wall=(F,win)=>{const b=pal.timber;faceLine(F,0,0,1,0,b,bw*1.8);faceLine(F,0,1,1,1,b,bw*1.8);faceLine(F,0.03,0,0.03,1,b,bw*1.6);faceLine(F,0.97,0,0.97,1,b,bw*1.6);faceLine(F,0.5,0,0.5,1,b,bw*1.2);
+    if(win){faceQuad(F,0.12,0.25,0.42,0.8,'#33394a',b);faceQuad(F,0.58,0.25,0.88,0.8,'#33394a',b);faceLine(F,0.52,0.27,0.52,0.78,b,bw*0.8);}};
+  const kawara=(F,rows)=>{for(let k=1;k<rows;k++)faceLine(F,k/rows,0,k/rows,1,sfShade(F.fc,-0.28),bw);for(let u=0.06;u<1;u+=0.06)faceLine(F,0,u,1,u,sfShade(F.fc,-0.15),bw*0.8);};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.06,0.245,0.225,4,0,pal.stone,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw);});
+    prism(C,0.06,0.215,0.175,0.168,4,0,pal.plaster,F=>wall(F,true));
+    prism(C,0.215,0.225,0.2,0.2,4,0,pal.timber,null);
+    T.balc&&0;sfBalcony(T,C,0.195,0.225,0.275,pal.red,12);
+    prism(C,0.225,0.28,0.285,0.2,4,0,pal.slate,F=>kawara(F,3),sfShade(pal.slate,-0.2));
+    sfFlick(T,C,0.285,0.225,pal.slate,[0,Math.PI/2,Math.PI],0.04,0.04,0.035);
+    prism(C,0.28,0.405,0.145,0.14,4,0,pal.plaster,F=>wall(F,true));
+    prism(C,0.405,0.415,0.17,0.17,4,0,pal.timber,null);
+    sfBalcony(T,C,0.165,0.415,0.465,pal.red,10);
+    prism(C,0.415,0.465,0.245,0.17,4,0,pal.slate,F=>kawara(F,3),sfShade(pal.slate,-0.2));
+    sfFlick(T,C,0.245,0.415,pal.slate,[0,Math.PI/2,Math.PI],0.035,0.035,0.03);
+    prism(C,0.465,0.55,0.115,0.11,4,0,pal.plaster,F=>wall(F,false));
+    prism(C,0.55,0.64,0.21,0.055,4,0,pal.slate,F=>kawara(F,4),sfShade(pal.slate,-0.2));
+    sfFlick(T,C,0.21,0.55,pal.slate,[0,Math.PI/2,Math.PI],0.03,0.03,0.028);
+    sfNeck(T,0.64,'#4a3426');
+  });};
+SF_CW.japan=function(T){sfBandedCW(T,'#3a4658','#55627a','#c43a3a',0.074,0.15);};
+/* ===== ANCIENT ROME: Trajan-style marble column with a spiral relief band, carved pedestal and gilded capital ===== */
+SF_SKINS.rome={name:'Ancient Rome',acc:'#a02e3a',
+  pal:{marble:'#e8e0cf',marbleD:'#cfc5ae',red:'#a02e3a',purple:'#6a2a5a',gold:'#d9a640',terra:'#c8542a'},
+  hub:{col:'#e8e0cf',ring:'#d9a640'},boom:{chord:'#b08a4a',brace:'#a02e3a'},
+  seat:{pan:'#4a2a22',back:'#6a3a2a',bar:'#e8e0cf',wingA:'#a02e3a',wingB:'#e8e0cf',spoke:'#b08a4a',yoke:'#cfc5ae',hub:'#a02e3a'},
+  plat:{deck:'#dcd3bd',side:'#e8e0cf',ring:'#a02e3a',ringIn:'#d9a640',post:'#e8e0cf',rail:'#b08a4a',railH:0.1,fin:'ball',ramp:'#dcd3bd'},cw:'rome',tower:'rome'};
+SF_TOWERS.rome=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045),N=20,rot=0;
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.03,0.265,0.255,4,0,pal.marbleD,null);
+    prism(C,0.03,0.06,0.245,0.235,4,0,pal.marble,null);
+    prism(C,0.06,0.2,0.21,0.2,4,0,pal.marble,F=>{faceLine(F,0,0,1,0,pal.marbleD,bw*2);faceLine(F,0,1,1,1,pal.marbleD,bw*2);
+      faceQuad(F,0.15,0.18,0.85,0.82,sfShade(pal.marble,-0.08),pal.marbleD);faceQuad(F,0.22,0.26,0.78,0.74,sfShade(pal.marble,0.03),null);
+      const q=P(F.pt(0.5,0.5)),r=Rs*0.04;ctx.strokeStyle=pal.gold;ctx.lineWidth=Math.max(1,Rs*0.01);ctx.beginPath();ctx.ellipse(q[0],q[1],r*1.3,r,0,0,7);ctx.stroke();ctx.fillStyle=pal.red;ctx.beginPath();ctx.ellipse(q[0],q[1],r*0.55,r*0.45,0,0,7);ctx.fill();});
+    prism(C,0.2,0.225,0.235,0.235,4,0,pal.marbleD,null);
+    prism(C,0.225,0.25,0.125,0.115,N,rot,pal.marble,null);
+    prism(C,0.25,0.265,0.13,0.13,N,rot,pal.gold,null);
+    /* shaft with a spiral relief band */
+    const turns=5;
+    prism(C,0.265,0.5,0.108,0.085,N,rot,pal.marble,F=>{const a0=rot+F.i*Math.PI*2/N,a1=rot+(F.i+1)*Math.PI*2/N;
+      for(let k=0;k<turns;k++){const vA=(a0+k*Math.PI*2)/(Math.PI*2*turns),vB=(a1+k*Math.PI*2)/(Math.PI*2*turns);
+        if(vA>=0&&vB<=1){faceLine(F,vA,0,vB,1,pal.marbleD,bw*3.4);faceLine(F,vA,0,vB,1,sfShade(pal.marble,0.12),bw*1.2);}}});
+    prism(C,0.5,0.52,0.1,0.104,N,rot,pal.gold,null);
+    prism(C,0.52,0.56,0.09,0.125,N,rot,pal.marble,null);
+    prism(C,0.56,0.585,0.135,0.135,4,Math.PI/4,pal.marbleD,null,sfShade(pal.marbleD,-0.1));
+    sfNeck(T,0.585,'#cfc5ae');
+    /* two crimson banners hung from the capital */
+    [[0.3,pal.red],[2.84,pal.purple]].forEach(f=>{const px=C[0]+Math.cos(f[0])*0.115,py=C[1]+Math.sin(f[0])*0.115,t=P([px,py,0.55]),w=Rs*0.02,h=Rs*0.09;ctx.fillStyle=f[1];ctx.strokeStyle=sfShade(f[1],-0.4);ctx.lineWidth=Math.max(0.4,Rs*0.004);ctx.beginPath();ctx.moveTo(t[0]-w,t[1]);ctx.lineTo(t[0]+w,t[1]);ctx.lineTo(t[0]+w,t[1]+h);ctx.lineTo(t[0],t[1]+h*0.82);ctx.lineTo(t[0]-w,t[1]+h);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=pal.gold;ctx.fillRect(t[0]-w,t[1],w*2,Math.max(1,Rs*0.008));});
+  });};
+SF_CW.rome=function(T){sfBandedCW(T,'#e8e0cf','#cfc5ae','#d9a640',0.074,0.15);};
+/* ===== ANCIENT GREECE: two-tier white marble tholos with Doric colonnades, blue frieze and terracotta cone roof ===== */
+SF_SKINS.greece={name:'Ancient Greece',acc:'#2a6ab0',
+  pal:{marble:'#f1ede4',marbleD:'#d6cfbf',blue:'#2a6ab0',terra:'#c8654a',gold:'#d9b24a',dark:'#27303c'},
+  hub:{col:'#f1ede4',ring:'#2a6ab0'},boom:{chord:'#f1ede4',brace:'#2a6ab0'},
+  seat:{pan:'#27303c',back:'#3a4658',bar:'#f1ede4',wingA:'#2a6ab0',wingB:'#f1ede4',spoke:'#d6cfbf',yoke:'#f1ede4',hub:'#2a6ab0'},
+  plat:{deck:'#e2dccd',side:'#f1ede4',ring:'#2a6ab0',ringIn:'#f1ede4',post:'#f1ede4',rail:'#2a6ab0',railH:0.1,fin:'ball',ramp:'#e2dccd'},cw:'greece',tower:'greece'};
+SF_TOWERS.greece=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const ring=(n,r,z0,z1,w)=>{const L=[];for(let k=0;k<n;k++){const an=k*Math.PI*2/n+Math.PI/n;L.push({an,y:Math.sin(an),p:[C[0]+Math.cos(an)*r,C[1]+Math.sin(an)*r]});}return L;};
+  const col=(q,z0,z1)=>{tube([q.p[0],q.p[1],z0],[q.p[0],q.p[1],z1],lw(0.026),pal.marble);box([q.p[0],q.p[1],z1+0.008],[0.022,0,0],[0,0.022,0],[0,0,0.008],pal.marbleD);box([q.p[0],q.p[1],z0-0.004],[0.024,0,0],[0,0.024,0],[0,0,0.006],pal.marbleD);};
+  const frieze=(F)=>{faceQuad(F,0,0.4,1,0.95,pal.blue,null);for(let k=0;k<6;k++){const u=(k+0.5)/6;faceQuad(F,u-0.06,0.4,u+0.0,0.95,pal.marble,null);}};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.03,0.225,0.215,16,0,pal.marbleD,null);prism(C,0.03,0.06,0.2,0.19,16,0,pal.marble,null);prism(C,0.06,0.09,0.18,0.172,16,0,pal.marbleD,null,sfShade(pal.marbleD,0.05));
+    const L1=ring(10,0.155);
+    L1.filter(q=>q.y<0).forEach(q=>col(q,0.09,0.31));
+    prism(C,0.09,0.31,0.1,0.1,16,0,pal.dark,F=>{if(F.i%3===1)faceQuad(F,0.3,0.1,0.7,0.8,pal.blue,null);});
+    L1.filter(q=>q.y>=0).forEach(q=>col(q,0.09,0.31));
+    prism(C,0.325,0.36,0.178,0.178,16,0,pal.marble,F=>frieze(F));
+    prism(C,0.36,0.375,0.185,0.185,16,0,pal.marbleD,null);
+    prism(C,0.375,0.4,0.15,0.14,16,0,pal.marble,null,sfShade(pal.marbleD,0.05));
+    const L2=ring(8,0.105);
+    L2.filter(q=>q.y<0).forEach(q=>col(q,0.4,0.54));
+    prism(C,0.4,0.54,0.065,0.065,12,0,pal.dark,F=>{if(F.i%3===1)faceQuad(F,0.3,0.1,0.7,0.8,pal.blue,null);});
+    L2.filter(q=>q.y>=0).forEach(q=>col(q,0.4,0.54));
+    prism(C,0.55,0.58,0.125,0.125,16,0,pal.marble,F=>frieze(F));
+    prism(C,0.58,0.66,0.135,0.052,16,0,pal.terra,F=>{for(let k=1;k<5;k++)faceLine(F,k/5,0,k/5,1,sfShade(F.fc,-0.3),bw);faceLine(F,0,0,1,0,sfShade(F.fc,-0.15),bw);},sfShade(pal.terra,-0.2));
+    sfNeck(T,0.66,'#f1ede4');
+  });};
+SF_CW.greece=function(T){sfBandedCW(T,'#f1ede4','#d6cfbf','#2a6ab0',0.074,0.15);};
+/* ===== BABYLON: blue glazed-brick gate tower with gold striding-beast reliefs, rosette bands and stepped battlements ===== */
+SF_SKINS.babylon={name:'Babylon',acc:'#1f5fa8',
+  pal:{blue:'#1f5fa8',blueD:'#16477e',gold:'#d9a640',cream:'#e8dcb8',mud:'#b88a5a'},
+  hub:{col:'#16477e',ring:'#d9a640'},boom:{chord:'#1f5fa8',brace:'#d9a640'},
+  seat:{pan:'#2a2018',back:'#4a3426',bar:'#e8dcb8',wingA:'#1f5fa8',wingB:'#d9a640',spoke:'#d9a640',yoke:'#16477e',hub:'#1f5fa8'},
+  plat:{deck:'#c8a878',side:'#b88a5a',ring:'#1f5fa8',ringIn:'#d9a640',post:'#b88a5a',rail:'#1f5fa8',railH:0.1,fin:'ball',ramp:'#c8a878'},cw:'babylon',tower:'babylon'};
+SF_TOWERS.babylon=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,arch,box,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const rosette=(F,u,v)=>{const q=P(F.pt(u,v)),r=Rs*0.016;ctx.fillStyle=pal.gold;ctx.beginPath();ctx.arc(q[0],q[1],r,0,7);ctx.fill();ctx.fillStyle=pal.cream;ctx.beginPath();ctx.arc(q[0],q[1],r*0.5,0,7);ctx.fill();};
+  const beast=(F,u,v,s)=>{const q=P(F.pt(u,v)),w=Rs*0.035*s,h=Rs*0.016*s;ctx.fillStyle=pal.gold;ctx.strokeStyle=sfShade(pal.gold,-0.4);ctx.lineWidth=Math.max(0.3,Rs*0.003);
+    ctx.beginPath();ctx.rect(q[0]-w*0.5,q[1]-h*0.5,w,h);ctx.fill();ctx.stroke();[-0.38,-0.12,0.14,0.38].forEach(o=>ctx.fillRect(q[0]+o*w-w*0.05,q[1]+h*0.4,w*0.1,h*0.9));
+    ctx.beginPath();ctx.arc(q[0]+w*0.55,q[1]-h*0.6,h*0.7,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(q[0]-w*0.5,q[1]-h*0.3);ctx.quadraticCurveTo(q[0]-w*0.9,q[1]-h*1.2,q[0]-w*0.7,q[1]-h*1.5);ctx.stroke();};
+  const mer=(an,r,z)=>{const er=[Math.cos(an),Math.sin(an),0],et=[-Math.sin(an),Math.cos(an),0];box([C[0]+er[0]*r,C[1]+er[1]*r,z+0.014],V.mul(er,0.016),V.mul(et,0.03),[0,0,0.014],pal.blue);box([C[0]+er[0]*r,C[1]+er[1]*r,z+0.038],V.mul(er,0.016),V.mul(et,0.018),[0,0,0.012],pal.blue);};
+  item(H[1]+0.05,()=>{
+    prism(C,0,0.06,0.265,0.25,4,0,pal.mud,F=>{faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.3),bw);});
+    prism(C,0.06,0.30,0.2,0.185,4,0,pal.blue,F=>{
+      faceLine(F,0,0,1,0,pal.cream,bw*2.2);faceLine(F,0,1,1,1,pal.cream,bw*2.2);
+      faceQuad(F,0.03,0.82,0.97,0.9,pal.cream,null);for(let k=0;k<7;k++)rosette(F,(k+0.5)/7,0.86);
+      if(F.i===0){arch(F,F.Wf*0.5,0.0,F.Wf*0.36,0.1,'#14202e',pal.gold,false);}
+      else{for(let k=0;k<2;k++)beast(F,0.3+k*0.4,0.52,1.1);for(let k=0;k<3;k++)beast(F,0.2+k*0.3,0.28,0.9);}
+      if(F.i===0){for(let k=0;k<2;k++)beast(F,0.2+k*0.6,0.62,1.0);}
+    });
+    prism(C,0.30,0.325,0.215,0.215,4,0,pal.gold,null);
+    prism(C,0.325,0.46,0.15,0.14,4,0,pal.blueD,F=>{faceLine(F,0,0,1,0,pal.cream,bw*2);faceQuad(F,0.03,0.72,0.97,0.82,pal.cream,null);for(let k=0;k<6;k++)rosette(F,(k+0.5)/6,0.77);for(let k=0;k<2;k++)beast(F,0.28+k*0.44,0.4,1.0);});
+    prism(C,0.46,0.49,0.17,0.17,4,0,pal.gold,null,sfShade(pal.gold,-0.1));
+    const ms=[];for(let k=0;k<8;k++)ms.push(k*Math.PI/4+Math.PI/8);
+    ms.filter(a=>Math.sin(a)<0).forEach(a=>mer(a,0.155,0.49));
+    sfNeck(T,0.49,'#16477e');
+    ms.filter(a=>Math.sin(a)>=0).forEach(a=>mer(a,0.155,0.49));
+  });};
+SF_CW.babylon=function(T){sfBandedCW(T,'#1f5fa8','#4a85c8','#d9a640',0.074,0.15);};
+/* ===== ANCIENT EGYPT: sandstone obelisk with painted bands and a gilded pyramidion, flanked by papyrus-bundle columns ===== */
+SF_SKINS.egypt={name:'Ancient Egypt',acc:'#d9a640',
+  pal:{sand:'#d9bd84',sandD:'#bf9f66',gold:'#e0b030',lapis:'#2a4fa0',terra:'#b3452a',turq:'#2fb0a8'},
+  hub:{col:'#e0b030',ring:'#2a4fa0'},boom:{chord:'#d9bd84',brace:'#2a4fa0'},
+  seat:{pan:'#4a3322',back:'#6a4a30',bar:'#f0e2b8',wingA:'#2a4fa0',wingB:'#e0b030',spoke:'#bf9f66',yoke:'#bf9f66',hub:'#e0b030'},
+  plat:{deck:'#d2b87e',side:'#bf9f66',ring:'#2a4fa0',ringIn:'#e0b030',post:'#d9bd84',rail:'#2a4fa0',railH:0.1,fin:'ball',ramp:'#d2b87e'},cw:'egypt',tower:'egypt'};
+SF_TOWERS.egypt=function(T){const {ctx,P,V,H,Rs,item,lw,prism,faceLine,faceQuad,sfShade,poly,tube,box,cyl,pal}=T;const C=[H[0],H[1]],bw=Math.max(0.6,Rs*0.0045);
+  const pap=(x,y)=>{tube([x,y,0.05],[x,y,0.26],lw(0.04),pal.sand);for(let k=0;k<4;k++){const z=0.08+k*0.05;tube([x-0.022,y,z],[x+0.022,y,z],lw(0.012),pal.turq);}
+    const q=P([x,y,0.29]);ctx.fillStyle=sfShade(pal.sand,-0.1);ctx.beginPath();ctx.ellipse(q[0],q[1],Rs*0.03,Rs*0.04,0,0,7);ctx.fill();ctx.fillStyle=pal.sand;ctx.beginPath();ctx.ellipse(q[0]-Rs*0.004,q[1]-Rs*0.003,Rs*0.024,Rs*0.034,0,0,7);ctx.fill();ctx.fillStyle=pal.lapis;ctx.beginPath();ctx.ellipse(q[0],q[1]-Rs*0.036,Rs*0.012,Rs*0.012,0,0,7);ctx.fill();
+    box([x,y,0.04],[0.035,0,0],[0,0.035,0],[0,0,0.02],pal.sandD);};
+  const cols=[[-0.22,-0.1],[0.22,-0.1],[-0.2,0.14],[0.2,0.14]].map(o=>[C[0]+o[0],C[1]+o[1]]);
+  item(H[1]+0.05,()=>{
+    cols.filter(p=>p[1]<C[1]).forEach(p=>pap(p[0],p[1]));
+    prism(C,0,0.04,0.28,0.265,4,0,pal.sandD,F=>faceLine(F,0.5,0,0.5,1,sfShade(F.fc,-0.25),bw));
+    prism(C,0.04,0.08,0.235,0.22,4,0,pal.sand,null);
+    prism(C,0.08,0.13,0.2,0.18,4,0,pal.sandD,F=>{faceQuad(F,0.04,0.3,0.96,0.7,pal.lapis,null);for(let k=0;k<6;k++){const u=(k+0.5)/6;faceQuad(F,u-0.05,0.3,u+0.05,0.7,k%2?pal.gold:pal.terra,null);}});
+    prism(C,0.13,0.49,0.135,0.082,4,0,pal.sand,F=>{
+      faceLine(F,0,0.5,1,0.5,sfShade(F.fc,-0.18),bw*1.2);faceLine(F,0,0.12,1,0.12,pal.lapis,bw*2.6);faceLine(F,0,0.88,1,0.88,pal.lapis,bw*2.2);
+      for(let k=0;k<5;k++){const v=0.2+k*0.12;faceQuad(F,0.3,v,0.7,v+0.045,k%2?sfShade(pal.terra,0.1):pal.turq,null);}
+      faceLine(F,0.02,0,0.02,1,sfShade(F.fc,0.2),bw*1.4);});
+    prism(C,0.49,0.5,0.092,0.092,4,0,pal.gold,null);
+    prism(C,0.5,0.6,0.082,0.018,4,0,pal.gold,F=>{faceLine(F,0,0.5,1,0.5,sfShade(pal.gold,-0.25),bw);},sfShade(pal.gold,0.2));
+    sfNeck(T,0.6,'#bf9f66');
+    cols.filter(p=>p[1]>=C[1]).forEach(p=>pap(p[0],p[1]));
+  });};
+SF_CW.egypt=function(T){sfBandedCW(T,'#d9bd84','#e8d29a','#2a4fa0',0.074,0.15);};
+
+const SF_BAKE={};
+function bakeSkyFly(R,opts){opts=opts||{};const pr=opts.pixelRatio||1,key=[R,opts.skin||'generic',opts.accent||'',!!opts.flip,opts.scale||1,pr,JSON.stringify(opts.pose||{})].join('|');if(SF_BAKE[key])return SF_BAKE[key];
+  const W=Math.ceil(R*3.2*pr),H=Math.ceil(R*3.0*pr),ax=W/2,ay=H*0.72,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.scale(pr,pr);drawSkyFly(c,ax/pr,ay/pr,R,{skin:opts.skin,accent:opts.accent,flip:opts.flip,scale:opts.scale,pose:opts.pose});
+  const d=cv.getContext('2d').getImageData(0,0,W,H).data;let x0=W,y0=H,x1=0,y1=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(d[(y*W+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  const pad=2,bx=Math.max(0,x0-pad),by=Math.max(0,y0-pad),bw=Math.min(W,x1+pad+1)-bx,bh=Math.min(H,y1+pad+1)-by,out=document.createElement('canvas');out.width=bw;out.height=bh;out.getContext('2d').drawImage(cv,bx,by,bw,bh,0,0,bw,bh);
+  return SF_BAKE[key]={canvas:out,ox:(ax-bx)/pr,oy:(ay-by)/pr,w:bw/pr,h:bh/pr,pixelRatio:pr,bbox:{left:-(ax-bx)/pr,top:-(ay-by)/pr,right:(bx+bw-ax)/pr,bottom:(by+bh-ay)/pr}};}
+function drawSkyFlyBaked(ctx,cx,cy,sprite){ctx.drawImage(sprite.canvas,cx-sprite.ox,cy-sprite.oy,sprite.w,sprite.h);}
+function skyFlyFootprint(R,opts){return bakeSkyFly(R,opts).bbox;}
+
+const $=id=>document.getElementById(id);
+const POSES={low:{},mid:{phi:-0.55},high:{phi:0.35}};
+const SKINS=['generic','medieval','gothic','western','frontier','fiesta','midway','alps','bavarian','space','jungle','nordic','americana','tiki','caribbean','retro','jurassic','galactic','china','japan','rome','greece','babylon','egypt'];
+function drawSkyFlyCompat(ctx, cx, cy, R, o) {
+  o = o || {};
+  const t = o.t != null ? o.t : 0;
+  const pose = o.pose || { phi: -1.2 + t * Math.PI * 2 };
+  const spin = o.spin != null ? o.spin : t * Math.PI * 2 * 3;
+  drawSkyFly(ctx, cx, cy, R, {
+    skin: o.skin || o.theme || "generic",
+    accent: o.accent,
+    flip: !!o.flip,
+    scale: o.scale,
+    pose,
+    spin
+  });
+}
+window.drawSkyFly = drawSkyFlyCompat;
+return { draw: drawSkyFlyCompat, skins: Object.keys(SF_SKINS) };
+})();

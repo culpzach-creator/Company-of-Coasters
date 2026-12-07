@@ -216,5 +216,5 @@ function drawWeenieBaked(ctx,cx,cy,sprite){ctx.drawImage(sprite.canvas,cx-sprite
 function weenieFootprint(R,theme,opts){return bakeWeenie(theme,R,opts).bbox;}
 
 
-return Object.freeze({draw: drawWeenie});
+return Object.freeze({draw: drawWeenie, bake: bakeWeenie, drawBaked: drawWeenieBaked});
 })();

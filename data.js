@@ -237,7 +237,7 @@ const ADVISOR_CATALOG = [
     name: "Creative Advisor",
     title: "Legendary Ride Blueprint Designer",
     image: "Images/creative_advisor.jpg",
-    description: "Each year there is a 1 in 15 chance your team drafts a blueprint for a Legendary ride, unlocking it for your chain to build once."
+    description: "Each year there is a 1 in 8 chance your team drafts a blueprint for a Legendary ride, unlocking it for your chain to build once."
   }
 ];
 
@@ -432,7 +432,7 @@ const TRACKED_RIDE_CATALOG = [
 const LEGENDARY_RIDE_CATALOG = [
   {
     id: "legendary_splash_mountain",
-    name: "Legendary Splash Mountain",
+    name: "Legendary Log Flume",
     era: "classic",
     subType: "family",
     cost: 80,
@@ -445,7 +445,7 @@ const LEGENDARY_RIDE_CATALOG = [
   },
   {
     id: "legendary_space_mountain",
-    name: "Legendary Space Mountain",
+    name: "Legendary Indoor Coaster",
     era: "modern",
     subType: "thrill",
     cost: 80,
@@ -485,7 +485,7 @@ const LEGENDARY_RIDE_CATALOG = [
   },
   {
     id: "legendary_haunted_mansion",
-    name: "Legendary Haunted Mansion",
+    name: "Legendary Dark Ride",
     era: "modern",
     subType: "family",
     cost: 80,

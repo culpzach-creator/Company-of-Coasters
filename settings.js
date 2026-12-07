@@ -219,9 +219,45 @@ function startGameMusic() {
   loadMusicTrack();
 }
 
+let uiAudioContext = null;
+function playUiClickSound(variant = "default") {
+  if (!GAME_SETTINGS.uiSounds) return;
+  const vol = (GAME_SETTINGS.masterVolume * GAME_SETTINGS.sfxVolume) / 10000;
+  if (vol <= 0) return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    if (!uiAudioContext) uiAudioContext = new AudioCtx();
+    if (uiAudioContext.state === "suspended") uiAudioContext.resume();
+    const now = uiAudioContext.currentTime;
+    const osc = uiAudioContext.createOscillator();
+    const gain = uiAudioContext.createGain();
+    osc.type = variant === "gold" ? "triangle" : "sine";
+    const startFreq = variant === "gold" ? 580 : 440;
+    const endFreq = variant === "gold" ? 860 : 320;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.055);
+    gain.gain.setValueAtTime(Math.min(0.2, 0.14 * vol), now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(gain);
+    gain.connect(uiAudioContext.destination);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  } catch (error) {
+    // Ignore autoplay-blocked audio errors.
+  }
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   loadSettings();
   applySettings();
+  document.addEventListener("click", event => {
+    const target = event.target instanceof Element
+      ? event.target.closest("button, [role='button'], .tab-btn, .toolbar-tab-btn")
+      : null;
+    if (!target || target.disabled || target.getAttribute("aria-disabled") === "true") return;
+    playUiClickSound(target.classList.contains("btn-gold") ? "gold" : "default");
+  }, true);
   document.getElementById("settings-modal").addEventListener("input", event => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) || !input.dataset.setting) return;

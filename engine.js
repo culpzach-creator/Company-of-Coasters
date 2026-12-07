@@ -1039,6 +1039,7 @@ function finalizeSetupAndLaunchGame(tutorialMode = false) {
       cash: startingCash,
       totalAttendance: 0,
       ridesBuiltThisTurn: 0,
+      legendaryBlueprints: gameState.allTechnologyUnlocked ? getLegendaryModels().map(m => m.id) : [],
       advisors: ADVISOR_CATALOG.map(advisor => ({
         ...advisor,
         hired: false,
@@ -1074,6 +1075,7 @@ function finalizeSetupAndLaunchGame(tutorialMode = false) {
         totalAttendance: 0,
         ridesBuiltThisTurn: 0,
         availableParkNames,
+        legendaryBlueprints: gameState.allTechnologyUnlocked ? getLegendaryModels().map(m => m.id) : [],
         advisors: ADVISOR_CATALOG.map(advisor => ({
           ...advisor,
           hired: false,
@@ -3734,6 +3736,7 @@ function updateCampusSpriteLayer(park) {
   }
 }
 
+let lastCampusFrameAt = 0;
 function syncCampusLayerVisibility() {
   const layer = document.getElementById("campusSpriteLayer");
   if (!layer) return;
@@ -3757,10 +3760,18 @@ function syncCampusLayerVisibility() {
     cancelAnimationFrame(campusAnimationFrame);
     campusAnimationFrame = null;
   } else if (!paused && campusAnimationFrame === null) {
-    campusAnimationFrame = requestAnimationFrame(() => {
-      campusAnimationFrame = null;
-      drawMapCanvas();
-    });
+    const scheduleNext = () => {
+      campusAnimationFrame = requestAnimationFrame(now => {
+        campusAnimationFrame = null;
+        if (now - lastCampusFrameAt < 32) {
+          scheduleNext();
+          return;
+        }
+        lastCampusFrameAt = now;
+        drawMapCanvas();
+      });
+    };
+    scheduleNext();
   }
 }
 
@@ -3868,14 +3879,36 @@ function getTripleCoasterPlacement(rideTiles) {
   return "line";
 }
 
-function getCampusFacilityArtwork(role, themeId) {
+function getCampusFacilityArtwork(role, themeId, rideThemeTier = 3) {
   const newThemes = ["galactic", "babylon", "egypt", "china", "japan", "jurassic", "greece", "rome"];
   const existing = { restaurant: RESTAURANT_FACILITY_ART, toilets: RESTROOM_FACILITY_ART,
     guest_services: GUEST_SERVICES_FACILITY_ART };
+  if (rideThemeTier < 3) return { pack: existing[role], themeId: "standard" };
   const facilityTheme = themeId === "german" ? "bavarian" : themeId === "retro" ? "retro_future" : (themeId || "standard");
   return newThemes.includes(themeId)
     ? { pack: NEW_SPRITE_PACKS.facilities[role], themeId }
     : { pack: existing[role], themeId: facilityTheme };
+}
+
+function getRiverCruiseThemeName(themeId, rideThemeTier) {
+  if (rideThemeTier < 3) return "Generic";
+  const map = {
+    german: "Bavarian", bavarian: "Bavarian", medieval: "Medieval", classic: "Classic midway",
+    gothic: "Gothic", space: "Space", jungle: "Jungle", alps: "Alps", frontier: "Frontier",
+    western: "Wild West", fiesta: "Fiesta", caribbean: "Caribbean", retro: "Retro-Future",
+    americana: "Americana", jurassic: "Jurassic Island", galactic: "Galactic Outpost",
+    japan: "Japan", china: "China", egypt: "Ancient Egypt", babylon: "Ancient Babylon",
+    greece: "Ancient Greece", rome: "Ancient Rome", tiki: "Tiki"
+  };
+  return map[themeId] || "Generic";
+}
+
+function getSkyFlySkinId(themeId, rideThemeTier) {
+  if (rideThemeTier < 3) return "generic";
+  const map = { classic: "midway", german: "bavarian" };
+  const candidate = map[themeId] || themeId;
+  return typeof SKY_FLY_PACK_V4 !== "undefined" && SKY_FLY_PACK_V4.skins.includes(candidate)
+    ? candidate : "generic";
 }
 
 function getCampusTileThemePack(themeId) {
@@ -3940,15 +3973,6 @@ function drawMacroLandBack(ctx, park) {
     const mirrorX = land.mirrorX;
     const clearTiles = [];
     const clear = [];
-    for (const ride of park.rides) {
-      const indices = getRideTileKeys(ride)
-        .map(key => land.tileKeys.indexOf(key))
-        .filter(index => index !== -1);
-      if (ride.facilityRole === "weenie" && indices.includes(land.tileKeys.indexOf(ride.primaryTileKey))) {
-        clearTiles.push(land.tileKeys.indexOf(ride.primaryTileKey));
-      }
-      if (indices.length > 1) clear.push(indices);
-    }
     const baked = landPack.bake(shape, land.themeLevel, CAMPUS_HEX_R, {
       mirrorX, clear, clearTiles, scale: getCampusBakeScale()
     });
@@ -4399,10 +4423,6 @@ function drawParkCampusMap(ctx) {
           CAMPUS_HEX_R,
           seed
         );
-        if (weenieTileKeys.has(t.key)) {
-          layout.assets = [];
-          layout.decals = [];
-        }
         themePack.drawThemeDecals(ctx, t.px, t.py, themePack.pack, layout, 0);
         for (const asset of layout.assets) {
           queueSprite(tileSpriteDepth(t.py, t.py + asset.y), () =>
@@ -4459,82 +4479,15 @@ function drawParkCampusMap(ctx) {
     if (!rideTiles.length) return Infinity;
     return rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
   };
-  for (const ride of park.rides) {
-    const source = getCampusRideSpriteSource(ride);
-    if (!source) {
-      scenerySprites.push({ depth: rideDepth(ride), ride });
-      continue;
-    }
-    const tile = tileByKey.get(ride.primaryTileKey);
-    const rideTiles = getRideTileKeys(ride).map(key => tileByKey.get(key)).filter(Boolean);
-    const sprite = campusHexNodes.get(ride.primaryTileKey)?.querySelector(".hex-ride-sprite > img, .hex-ride-sprite > video");
-    if (!tile || !sprite) continue;
-    queueSprite(rideDepth(ride), () => {
-      const width = sprite instanceof HTMLVideoElement ? sprite.videoWidth : sprite.naturalWidth;
-      const height = sprite instanceof HTMLVideoElement ? sprite.videoHeight : sprite.naturalHeight;
-      if (!width || !height || (sprite instanceof HTMLVideoElement && sprite.readyState < 2)) return;
-      const scale = Math.min(42 / width, 36 / height);
-      const x = rideTiles.reduce((sum, rideTile) => sum + rideTile.px, 0) / rideTiles.length;
-      const y = rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
-      const bob = isCampusRideSpriteStatic(ride) ? 0 : 2 * Math.cos(getCampusAnimationMilliseconds() * Math.PI * 2 / 2400);
-      ctx.drawImage(sprite, x - width * scale / 2, y - height * scale / 2 + bob, width * scale, height * scale);
-    }, true);
-  }
-  scenerySprites.sort((a, b) => a.depth - b.depth);
-  // Keep each animated ride between the same depth-sorted static layers.
-  const sceneItems = [];
-  const bakeItem = item => {
-    bakingScenery = true;
-    try {
-      item.draw();
-    } finally {
-      bakingScenery = false;
-    }
+  const isStaticCampusRide = ride => {
+    if (!ride) return true;
+    if (ride.category === "facility" || ride.isTrainStation) return true;
+    if (!isRideOperational(ride)) return true;
+    return ["flying_theater", "legendary_haunted_mansion", "boomerang", "classic_wood"].includes(ride.modelId);
   };
-  for (const item of scenerySprites) {
-    if (item.dynamic || item.ride) {
-      if (staticLayer) {
-        sceneItems.push({ canvas: staticLayer.canvas });
-        staticLayer = null;
-      }
-      sceneItems.push(item);
-    } else if (staticLayer) {
-      bakeItem(item);
-    } else if (allocatedBytes + layerBytes <= SCENIC_SCENE_CACHE_LIMIT) {
-      staticLayer = makeStaticLayer();
-      ctx = staticLayer.context;
-      ctx.fillText = () => {};
-      bakeItem(item);
-    } else {
-      // Retain correct ordering without allocating more layers beyond the budget.
-      sceneItems.push(item);
-    }
-  }
-  if (staticLayer) sceneItems.push({ canvas: staticLayer.canvas });
-
-  const drawScene = targetContext => {
-    ctx = targetContext;
-    const targetFillText = ctx.fillText;
-    ctx.fillText = () => {};
-    const currentTransform = ctx.getTransform();
-    const ratio = currentTransform.a / transform.a;
-    const layerX = currentTransform.e - (transform.e + paddingX) * ratio;
-    const layerY = currentTransform.f - (transform.f + paddingY) * ratio;
-    for (const item of sceneItems) {
-      if (item.canvas) {
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(item.canvas, layerX, layerY, layerWidth * ratio, layerHeight * ratio);
-        ctx.restore();
-        continue;
-      }
-      if (item.draw) {
-        item.draw();
-        continue;
-      }
-      const r = item.ride;
+  const drawCampusRideItem = r => {
       const t1 = tileByKey.get(r.primaryTileKey);
-      if (!t1) continue;
+      if (!t1) return;
       const zone = r.zoneId ? park.zones.find(z => z.id === r.zoneId) : null;
       const rideThemeTier = getEffectiveRideThemeLevel(r);
       const accentColor = r.trainLineColor || (zone
@@ -4562,7 +4515,9 @@ function drawParkCampusMap(ctx) {
             ctx.translate(placement.centerX, placement.centerY);
             drawImportedRideSprite(ctx, pack, 0, 0, CAMPUS_HEX_R, {
               kind: placement.kind,
+              theme: getRiverCruiseThemeName(zone?.themeId || park.themeId, rideThemeTier),
               accent: accentColor,
+              pixelRatio: getCampusBakeScale(),
               t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
             });
             ctx.fillStyle = "#0f172a";
@@ -4584,7 +4539,7 @@ function drawParkCampusMap(ctx) {
               t1.px, t1.py + CAMPUS_HEX_R * 1.55);
           }
           ctx.restore();
-          continue;
+          return;
         }
       }
 
@@ -4613,7 +4568,7 @@ function drawParkCampusMap(ctx) {
             ctx.textAlign = "center";
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               midX, midY + CAMPUS_HEX_R * 0.62);
-            continue;
+            return;
           }
           const importedPack = IMPORTED_RIDE_SPRITE_PACKS.legendary[r.modelId] ||
             IMPORTED_RIDE_SPRITE_PACKS.coasters[r.modelId];
@@ -4714,7 +4669,7 @@ function drawParkCampusMap(ctx) {
             ctx.textAlign = "center";
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, midX, midY + CAMPUS_HEX_R * 0.62);
             ctx.restore();
-            continue;
+            return;
           }
           // Draw Red Diagonal Coaster / Tracked Ride Bar across both hexes
           ctx.save();
@@ -4759,6 +4714,7 @@ function drawParkCampusMap(ctx) {
           drawImportedRideSprite(ctx, importedPack, t1.px, t1.py, CAMPUS_HEX_R, {
             ...skinOptions,
             dir: "side",
+            scale: getCampusBakeScale(),
             t: isDown ? undefined : getCampusAnimationMilliseconds() / 1000
           });
           ctx.fillStyle = "#0f172a";
@@ -4779,10 +4735,10 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               t1.px, t1.py + CAMPUS_HEX_R * 0.62);
           } else if (r.facilityRole === "restaurant") {
-            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId);
+            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId, rideThemeTier);
             const sprite = artwork.pack.bake(
               artwork.themeId,
-              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE, {
+              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE * 0.9, {
                 accent: accentColor, pixelRatio: getCampusBakeScale()
               });
             drawMirroredFacilitySprite(ctx, t1.px, r.mirrored, () =>
@@ -4792,10 +4748,10 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               t1.px, t1.py + CAMPUS_HEX_R * 0.62);
           } else if (r.facilityRole === "toilets") {
-            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId);
+            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId, rideThemeTier);
             const sprite = artwork.pack.bake(
               artwork.themeId,
-              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE * 0.6, {
+              CAMPUS_HEX_R * FACILITY_SPRITE_SCALE * 0.84, {
                 accent: accentColor, pixelRatio: getCampusBakeScale()
               });
             drawMirroredFacilitySprite(ctx, t1.px, r.mirrored, () =>
@@ -4805,7 +4761,7 @@ function drawParkCampusMap(ctx) {
             ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`,
               t1.px, t1.py + CAMPUS_HEX_R * 0.62);
           } else if (r.facilityRole === "guest_services") {
-            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId);
+            const artwork = getCampusFacilityArtwork(r.facilityRole, zone?.themeId || park.themeId, rideThemeTier);
             const sprite = artwork.pack.bake(
               artwork.themeId, CAMPUS_HEX_R * 0.72 * FACILITY_SPRITE_SCALE, {
                 accent: accentColor, pixelRatio: getCampusBakeScale()
@@ -4818,12 +4774,12 @@ function drawParkCampusMap(ctx) {
               t1.px, t1.py + CAMPUS_HEX_R * 0.62);
           } else if (r.facilityRole === "theater") {
             const theaterTheme = zone?.themeId || park.themeId;
-            const themedTheater = NEW_WORLD_THEATER_PACKS[theaterTheme];
+            const themedTheater = rideThemeTier >= 3 && NEW_WORLD_THEATER_PACKS[theaterTheme];
             drawMirroredFacilitySprite(ctx, t1.px, r.mirrored, () =>
               themedTheater
                 ? themedTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R * FACILITY_SPRITE_SCALE, { t: 0.4 })
                 : drawTheater(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-                  ...skinOptions, theme: theaterTheme, rideThemeTier, tile: false, flip: !!r.mirrored, scale: getCampusBakeScale()
+                  ...skinOptions, theme: rideThemeTier >= 3 ? theaterTheme : "standard", rideThemeTier, tile: false, flip: !!r.mirrored, scale: getCampusBakeScale()
                 }));
             ctx.fillStyle = "#0f172a";
             ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -5026,7 +4982,10 @@ function drawParkCampusMap(ctx) {
           ctx.fillText(`${calculateRideTotalScore(r, p).toFixed(0)}p`, t1.px, t1.py + CAMPUS_HEX_R * 0.62);
         } else if (r.modelId === "sky_fly") {
           drawSkyFly(ctx, t1.px, t1.py, CAMPUS_HEX_R, {
-            accent: accentColor, t: isDown ? 0 : getCampusAnimationMilliseconds() / 1000, tile: false
+            skin: getSkyFlySkinId(zone?.themeId || park.themeId, rideThemeTier),
+            accent: accentColor,
+            scale: getCampusBakeScale(),
+            t: isDown ? 0 : getCampusAnimationMilliseconds() / 1000
           });
           ctx.fillStyle = "#0f172a";
           ctx.font = "bold 8.5px 'Segoe UI', sans-serif";
@@ -5082,6 +5041,95 @@ function drawParkCampusMap(ctx) {
         }
         ctx.restore();
       }
+  };
+  for (const ride of park.rides) {
+    const source = getCampusRideSpriteSource(ride);
+    if (!source) {
+      if (isStaticCampusRide(ride)) {
+        queueSprite(rideDepth(ride), () => drawCampusRideItem(ride), false);
+      } else {
+        scenerySprites.push({ depth: rideDepth(ride), ride });
+      }
+      continue;
+    }
+    const tile = tileByKey.get(ride.primaryTileKey);
+    const rideTiles = getRideTileKeys(ride).map(key => tileByKey.get(key)).filter(Boolean);
+    const sprite = campusHexNodes.get(ride.primaryTileKey)?.querySelector(".hex-ride-sprite > img, .hex-ride-sprite > video");
+    if (!tile || !sprite) continue;
+    queueSprite(rideDepth(ride), () => {
+      const width = sprite instanceof HTMLVideoElement ? sprite.videoWidth : sprite.naturalWidth;
+      const height = sprite instanceof HTMLVideoElement ? sprite.videoHeight : sprite.naturalHeight;
+      if (!width || !height || (sprite instanceof HTMLVideoElement && sprite.readyState < 2)) return;
+      const scale = Math.min(42 / width, 36 / height);
+      const x = rideTiles.reduce((sum, rideTile) => sum + rideTile.px, 0) / rideTiles.length;
+      const y = rideTiles.reduce((sum, rideTile) => sum + rideTile.py, 0) / rideTiles.length;
+      const bob = isCampusRideSpriteStatic(ride) ? 0 : 2 * Math.cos(getCampusAnimationMilliseconds() * Math.PI * 2 / 2400);
+      ctx.drawImage(sprite, x - width * scale / 2, y - height * scale / 2 + bob, width * scale, height * scale);
+    }, true);
+  }
+  scenerySprites.sort((a, b) => a.depth - b.depth);
+  // Keep each animated ride between the same depth-sorted static layers.
+  const sceneItems = [];
+  const bakeItem = item => {
+    bakingScenery = true;
+    try {
+      item.draw();
+    } finally {
+      bakingScenery = false;
+    }
+  };
+  for (const item of scenerySprites) {
+    if (item.dynamic || item.ride) {
+      if (staticLayer) {
+        sceneItems.push({ canvas: staticLayer.canvas });
+        staticLayer = null;
+      }
+      sceneItems.push(item);
+    } else if (staticLayer) {
+      bakeItem(item);
+    } else if (allocatedBytes + layerBytes <= SCENIC_SCENE_CACHE_LIMIT) {
+      staticLayer = makeStaticLayer();
+      ctx = staticLayer.context;
+      ctx.fillText = () => {};
+      bakeItem(item);
+    } else {
+      // Retain correct ordering without allocating more layers beyond the budget.
+      sceneItems.push(item);
+    }
+  }
+  if (staticLayer) sceneItems.push({ canvas: staticLayer.canvas });
+
+  const drawScene = targetContext => {
+    ctx = targetContext;
+    const targetFillText = ctx.fillText;
+    ctx.fillText = () => {};
+    const currentTransform = ctx.getTransform();
+    const ratio = currentTransform.a / transform.a;
+    const layerX = currentTransform.e - (transform.e + paddingX) * ratio;
+    const layerY = currentTransform.f - (transform.f + paddingY) * ratio;
+    for (const item of sceneItems) {
+      if (item.canvas) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(item.canvas, layerX, layerY, layerWidth * ratio, layerHeight * ratio);
+        ctx.restore();
+        continue;
+      }
+      if (item.draw) {
+        item.draw();
+        continue;
+      }
+      if (item.ride) {
+        const t1 = tileByKey.get(item.ride.primaryTileKey);
+        if (t1) {
+          const sx = currentTransform.a * t1.px + currentTransform.c * t1.py + currentTransform.e;
+          const sy = currentTransform.b * t1.px + currentTransform.d * t1.py + currentTransform.f;
+          const margin = CAMPUS_HEX_R * 4.5 * Math.max(Math.abs(currentTransform.a), Math.abs(currentTransform.d));
+          if (sx >= -margin && sy >= -margin && sx <= ctx.canvas.width + margin && sy <= ctx.canvas.height + margin) {
+            drawCampusRideItem(item.ride);
+          }
+        }
+      }
     }
 
     ctx.fillText = targetFillText;
@@ -5098,20 +5146,22 @@ function drawParkCampusMap(ctx) {
 function drawCampusWeenie(ctx, ride, tile) {
   const definition = WEENIE_CATALOG.find(item => item.id === ride.modelId);
   if (!definition) throw new RangeError(`Unknown weenie model: ${ride.modelId}`);
+  const bakeScale = getCampusBakeScale();
   if (definition.monumentId) {
-    ANCIENT_MONUMENT_ART.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.monumentId);
+    ANCIENT_MONUMENT_ART.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.monumentId, { pixelRatio: bakeScale });
     return;
   }
   if (definition.newLandmarkId) {
-    NEW_WORLD_WEENIES.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.newLandmarkId);
+    NEW_WORLD_WEENIES.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.newLandmarkId, { pixelRatio: bakeScale });
     return;
   }
   if (definition.landmarkId) {
-    HERO_WEENIE_LANDMARKS_V2.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.landmarkId);
+    HERO_WEENIE_LANDMARKS_V2.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, definition.landmarkId, { pixelRatio: bakeScale });
     return;
   }
   if (["americana", "caribbean", "retro", "tiki"].includes(definition.themeId)) {
-    NEW_WEENIE_PACK.draw(ctx, tile.px, tile.py, CAMPUS_HEX_R, { theme: definition.themeId });
+    const sprite = NEW_WEENIE_PACK.bake(definition.themeId, CAMPUS_HEX_R, { pixelRatio: bakeScale });
+    NEW_WEENIE_PACK.drawBaked(ctx, tile.px, tile.py, sprite);
     return;
   }
   const themePack = THEME_PACKS[definition.themeId];
@@ -5552,7 +5602,7 @@ function getRestaurantMealPricingState(park, restaurant) {
   };
 }
 
-const ADVISOR_BLUEPRINT_CHANCE = 1 / 15;
+const ADVISOR_BLUEPRINT_CHANCE = 1 / 8;
 
 function getMechanicTier(tierId) {
   const tiers = ADVISOR_CATALOG.find(advisor => advisor.id === "technical").tiers;
@@ -5573,7 +5623,11 @@ function tryMechanicFix(player, ride, park) {
   const advisor = getAdvisorState(player, "technical");
   if (!advisor?.hired) return false;
   const tier = getMechanicTier(advisor.tier);
-  if (Math.random() >= tier.fixChance) return false;
+  if (Math.random() >= tier.fixChance) {
+    advisor.unsuccessfulFixes = (advisor.unsuccessfulFixes || 0) + 1;
+    return false;
+  }
+  advisor.successfulFixes = (advisor.successfulFixes || 0) + 1;
   addLog(`${player.ceoName}'s ${tier.name} fixed a problem on ${ride.name} at ${park.name} before it disrupted the park.`);
   return true;
 }
@@ -5596,9 +5650,13 @@ function hireAdvisor(advisorId, tierId = null) {
   advisor.hired = true;
   advisor.turnsRemaining = 3;
   advisor.lastReportYear = gameState.year;
-  if (advisorId === "technical") advisor.tier = tierId;
+  if (advisorId === "technical") {
+    advisor.tier = tierId;
+    advisor.successfulFixes = 0;
+    advisor.unsuccessfulFixes = 0;
+  }
   const hireTitle = advisorId === "technical" ? getMechanicTier(tierId).name : advisor.name;
-  advisor.latestReport = advisorId === "financial" ? `${advisor.name} is on contract and awaiting the next tri-annual audit.` : "";
+  advisor.latestReport = advisorId === "creative" ? "" : `${hireTitle} is on contract and awaiting the next tri-annual report.`;
   addLog(`${player.ceoName} hired ${hireTitle} on a three-year contract at $${salary.toFixed(2)}M per year.`);
   renderAll();
 }
@@ -5653,8 +5711,15 @@ function generateAdvisorAuditReport(player, advisorId) {
 
   let report = "";
   if (advisor.id === "technical") {
-    const maintenanceRisk = averageRideAge > 12 ? "maintenance risk is elevated" : "maintenance conditions remain stable";
-    report = `Technical review: ${maintenanceRisk}; ${supportGap} park${supportGap === 1 ? "" : "s"} lack full guest-service coverage and average ride age sits at ${averageRideAge.toFixed(1)} years.`;
+    const tier = getMechanicTier(advisor.tier);
+    const successes = Number(advisor.successfulFixes) || 0;
+    const failures = Number(advisor.unsuccessfulFixes) || 0;
+    const total = successes + failures;
+    const pct = total ? Math.round((successes / total) * 100) : 100;
+    report = `${tier.name} 3-year maintenance impact: ${successes} unexpected issue${successes === 1 ? "" : "s"} prevented and ${failures} ride issue${failures === 1 ? "" : "s"} not caught (${total ? `${pct}% save rate` : "no incidents rolled"}).`;
+    advisor.successfulFixes = 0;
+    advisor.unsuccessfulFixes = 0;
+  } else if (advisor.id === "financial") {
   } else if (advisor.id === "financial") {
     const gateText = pricingWarnings > 0 ? `${pricingWarnings} park${pricingWarnings === 1 ? "" : "s"} are mispriced relative to fair value` : "park gate pricing is currently aligned to fair value";
     report = `Financial review: ${gateText}; chain attendance is ${totalAttendance.toLocaleString()}. Meal-price guidance accounts for each restaurant's venue and tile theming.`;
@@ -5684,7 +5749,7 @@ function processAdvisorReportsForPlayer(player) {
   const reports = [];
   if (getAdvisorState(player, "creative")?.hired) rollLegendaryBlueprint(player);
   for (const advisor of player.advisors || []) {
-    if (!advisor.hired || advisor.id !== "financial") continue;
+    if (!advisor.hired || !["financial", "technical"].includes(advisor.id)) continue;
     const lastYear = Number(advisor.lastReportYear) || 0;
     if (advisor.turnsRemaining <= 1 || (gameState.year - lastYear) >= 3) {
       const report = generateAdvisorAuditReport(player, advisor.id);
@@ -6365,7 +6430,7 @@ function renderAdvisorSidebar(player) {
         ${isHired ? '<button class="btn-outline btn-sm" onclick="fireAdvisor(\'' + advisor.id + '\')">Fire</button>' : hireButtons}
       </div>
       ${detail}
-      ${advisor.id !== "financial" ? "" : `<div class="advisor-report-summary">
+      ${advisor.id === "creative" ? "" : `<div class="advisor-report-summary">
         <strong>Latest Report ${advisorState?.lastReportYear ? `· Year ${advisorState.lastReportYear}` : ""}</strong>
         <p>${escapeHtml(advisorState?.latestReport || "No audit conducted yet.")}</p>
         ${advisorState?.latestReportData ? `<button class="btn-outline btn-sm advisor-report-open" onclick="openAdvisorReport('${advisor.id}')">Open Report</button>` : ""}
@@ -6428,7 +6493,10 @@ function openAdvisorReport(advisorId) {
 
 function openPendingAdvisorReportsModal() {
   const reports = gameState.pendingAdvisorReports.splice(0);
+  if (!reports.length) return;
+  const blueprintReports = reports.filter(r => r.isBlueprintDiscovery);
   if (GAME_SETTINGS.eventPopupMode === "all") openAdvisorReportsModal(reports);
+  else if (blueprintReports.length && GAME_SETTINGS.eventPopupMode !== "silent") openAdvisorReportsModal(blueprintReports);
 }
 
 function getParkMealPriceText(park) {
@@ -7054,6 +7122,27 @@ function rollLegendaryBlueprint(player) {
   player.legendaryBlueprints.push(model.id);
   addLog(`${player.ceoName}'s Creative Advisor drafted a blueprint for ${model.name}. It is now available to build once in the ${player.chainName} chain.`);
   addNewsHeadline("ride", `<strong>BLUEPRINT:</strong> ${escapeHtml(player.chainName)} unveils plans for the legendary <strong>${escapeHtml(model.name)}</strong>.`);
+  if (!player.isAI) {
+    const advisor = getAdvisorState(player, "creative");
+    const catalogEntry = ADVISOR_CATALOG.find(item => item.id === "creative");
+    const reportText = `Good news! I have discovered and drafted a new blueprint for the ${model.name}. It is now unlocked and ready to be built once anywhere in your ${player.chainName} chain.`;
+    if (advisor) {
+      advisor.latestReport = reportText;
+      advisor.lastReportYear = gameState.year;
+    }
+    gameState.pendingAdvisorReports.push({
+      playerId: player.id,
+      playerName: `${player.ceoName} (${player.chainName})`,
+      advisorId: "creative",
+      advisorName: advisor?.name || catalogEntry?.name || "Creative Advisor",
+      advisorTitle: advisor?.title || catalogEntry?.title || "Legendary Ride Blueprint Designer",
+      advisorImage: advisor?.image || catalogEntry?.image || "Images/creative_advisor.jpg",
+      report: reportText,
+      year: gameState.year,
+      isBlueprintDiscovery: true,
+      parks: []
+    });
+  }
   return model;
 }
 function countParkWoodCoasters(park) {
@@ -7446,29 +7535,26 @@ function renderRidePreview(model, cat, manufacturerId = null) {
     graphic.replaceChildren(canvas);
     const ctx = canvas.getContext("2d");
     if (model.facilityRole === "toilets") {
-      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
-      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE * 0.6, {
+      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic", 0);
+      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE * 0.84, {
         accent: "#0284c7", pixelRatio: 2
       });
       artwork.pack.drawBaked(ctx, 160, 168, sprite);
     } else if (model.facilityRole === "restaurant") {
-      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
-      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE, {
+      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic", 0);
+      const sprite = artwork.pack.bake(artwork.themeId, 56 * FACILITY_SPRITE_SCALE * 0.9, {
         accent: "#0284c7", pixelRatio: 2
       });
       artwork.pack.drawBaked(ctx, 160, 168, sprite);
     } else if (model.facilityRole === "guest_services") {
-      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic");
+      const artwork = getCampusFacilityArtwork(model.facilityRole, zone?.themeId || park?.themeId || "classic", 0);
       const sprite = artwork.pack.bake(
         artwork.themeId,
         72 * FACILITY_SPRITE_SCALE, { accent: "#0284c7", pixelRatio: 2 }
       );
       artwork.pack.drawBaked(ctx, 160, 155, sprite);
     } else if (model.facilityRole === "theater") {
-      const theaterTheme = zone?.themeId || park?.themeId || "standard";
-      const themedTheater = NEW_WORLD_THEATER_PACKS[theaterTheme];
-      if (themedTheater) themedTheater(ctx, 160, 155, 62 * FACILITY_SPRITE_SCALE, { t: 0.4 });
-      else drawTheater(ctx, 160, 155, 62, { theme: theaterTheme, rideThemeTier: 4, accent: "#0284c7", tile: false, scale: 2 });
+      drawTheater(ctx, 160, 155, 62, { theme: "standard", rideThemeTier: 0, accent: "#0284c7", tile: false, scale: 2 });
     } else {
       graphic.innerHTML = `<span>${getRideCatalogIcon(model, cat)}</span>`;
     }
