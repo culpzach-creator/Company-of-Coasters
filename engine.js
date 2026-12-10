@@ -491,18 +491,18 @@ function renderSetupPlayers() {
     const isHuman = index === 0 || !!player.isHuman;
     const label = index === 0 ? "You (Human 1)" : (isHuman ? `Human Player ${index + 1}` : `AI Player ${index}`);
     const toggleStyle = isHuman
-      ? "background:linear-gradient(180deg,#f6d76b,#c99425);color:#241700;border:1px solid #f6d76b;font-weight:700;min-width:68px;padding:.32rem .6rem;border-radius:6px;flex:0 0 auto;cursor:pointer;font-size:.78rem;"
-      : "background:rgba(7,23,36,.9);color:#b7c8ce;border:1px solid #4a6572;min-width:68px;padding:.32rem .6rem;border-radius:6px;flex:0 0 auto;cursor:pointer;font-size:.78rem;";
+      ? "margin-left:auto;background:linear-gradient(180deg,#f6d76b,#c99425);color:#241700;border:1px solid #f6d76b;font-weight:700;min-width:68px;padding:.3rem .6rem;border-radius:6px;flex:0 0 auto;cursor:pointer;font-size:.78rem;"
+      : "margin-left:auto;background:rgba(7,23,36,.9);color:#b7c8ce;border:1px solid #4a6572;min-width:68px;padding:.3rem .6rem;border-radius:6px;flex:0 0 auto;cursor:pointer;font-size:.78rem;";
     return `
     <div class="setup-player-row">
-      <button type="button" class="setup-player-select" onclick="editSetupPlayer(${index})">
+      <div class="setup-player-select" role="button" tabindex="0" onclick="editSetupPlayer(${index})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();editSetupPlayer(${index});}">
         ${getLegendPortraitHTML(player.legend, "legend-roster-thumb")}
         <span><strong>${label}</strong>
         <small>${escapeHtml(player.legend.name)} · ${escapeHtml(player.legend.title)}</small></span>
-      </button>
-      ${index >= 1 ? `<button type="button" class="setup-player-type-toggle" style="${toggleStyle}" onclick="toggleSetupPlayerType(${index})" title="Switch between Human and AI">${isHuman ? "Human" : "AI"}</button>` : ""}
+        ${index >= 1 ? `<button type="button" class="setup-player-type-toggle" style="${toggleStyle}" onclick="event.stopPropagation();toggleSetupPlayerType(${index})" title="Switch between Human and AI">${isHuman ? "Human" : "AI"}</button>` : ""}
+      </div>
       <button type="button" class="setup-player-change" onclick="editSetupPlayer(${index})">Choose legend →</button>
-      ${index >= 2 && draftState.players.length > 2 ? `<button type="button" class="setup-player-remove" aria-label="Remove Player ${index}" onclick="removeSetupAIPlayer(${index})">Remove</button>` : "" }
+      ${index >= 4 ? `<button type="button" class="setup-player-remove" aria-label="Remove Player ${index}" onclick="removeSetupAIPlayer(${index})">Remove</button>` : "" }
     </div>`;
   }).join("");
   document.getElementById("setupAddPlayer").disabled = draftState.players.length >= 8;
@@ -530,7 +530,7 @@ function addSetupAIPlayer() {
 }
 
 function removeSetupAIPlayer(index) {
-  if (index < 2 || draftState.players.length <= 2 || index >= draftState.players.length) return;
+  if (index < 4 || index >= draftState.players.length) return;
   draftState.players.splice(index, 1);
   renderSetupPlayers();
 }
@@ -8299,9 +8299,12 @@ function endPlayerTurn() {
   while (nextIdx < gameState.players.length && gameState.players[nextIdx].isAI) nextIdx++;
   if (nextIdx < gameState.players.length) {
     gameState.activePlayerIdx = nextIdx;
-    gameState.inspectedPlayerIdx = nextIdx;
-    gameState.selectedParkId = gameState.players[nextIdx].parks[0].id;
-    gameState.selectedHexKey = gameState.players[nextIdx].parks[0].hexKey;
+    const isOnlineMP = !!(window.CoasterMultiplayer && window.CoasterMultiplayer.activeMatch);
+    if (!isOnlineMP) {
+      gameState.inspectedPlayerIdx = nextIdx;
+      gameState.selectedParkId = gameState.players[nextIdx].parks[0].id;
+      gameState.selectedHexKey = gameState.players[nextIdx].parks[0].hexKey;
+    }
     renderAll();
     if (window.CoasterMultiplayer && typeof window.CoasterMultiplayer.onLocalTurnEnded === "function") {
       window.CoasterMultiplayer.onLocalTurnEnded();
@@ -9426,9 +9429,16 @@ function finalizeYearAndStartNextTurn() {
   }
   gameState.year++;
   gameState.activePlayerIdx = 0;
-  gameState.inspectedPlayerIdx = 0;
-  gameState.selectedParkId = gameState.players[0].parks[0].id;
-  gameState.selectedHexKey = gameState.players[0].parks[0].hexKey;
+  const isOnlineMP = !!(window.CoasterMultiplayer && window.CoasterMultiplayer.activeMatch);
+  if (!isOnlineMP) {
+    gameState.inspectedPlayerIdx = 0;
+    const currentPlayer = gameState.players[0];
+    const stillValidPark = currentPlayer.parks.find(pk => pk.id === gameState.selectedParkId);
+    if (!stillValidPark) {
+      gameState.selectedParkId = currentPlayer.parks[0].id;
+      gameState.selectedHexKey = currentPlayer.parks[0].hexKey;
+    }
+  }
   renderAll();
   openPendingAdvisorReportsModal();
   autosaveGame(gameState.year - 1);
