@@ -1,0 +1,383 @@
+// lobby-ui.js
+import {
+  signUp,
+  logIn,
+  getCurrentUser,
+  saveSoloPark,
+  loadSoloParks,
+  createMultiplayerMatch,
+  joinMatchByCode,
+  endMyTurn,
+  subscribeToMatch,
+  supabase
+} from './supabase-client.js';
+
+let currentUser = null;
+let activeMatch = null;
+let matchSubscription = null;
+let modalInjected = false;
+
+function isMultiplayerTurnLocked() {
+  if (!activeMatch || !currentUser) return false;
+  return activeMatch.current_turn_player_id !== currentUser.id;
+}
+
+function notifyGameTurnLock() {
+  if (window.CoasterGameBridge && typeof window.CoasterGameBridge.refreshTurnLockUI === 'function') {
+    window.CoasterGameBridge.refreshTurnLockUI();
+  }
+}
+
+function updateMultiplayerBanner() {
+  const banner = document.getElementById('lobbyMatchBanner');
+  if (!banner) return;
+  if (!activeMatch) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  const locked = isMultiplayerTurnLocked();
+  banner.style.display = 'flex';
+  banner.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;flex-wrap:wrap;">
+      <div>
+        <strong>Multiplayer Match: ${activeMatch.invite_code}</strong>
+        <span style="margin-left:.5rem;color:${locked ? '#f87171' : '#4ade80'};">
+          ${locked ? 'Waiting for other player (Board Locked)' : 'Your Turn!'}
+        </span>
+      </div>
+      <div style="display:flex;gap:.4rem;">
+        <button type="button" class="btn-outline btn-sm" id="btnLobbyCopyCode">Copy Code</button>
+        <button type="button" class="btn-outline btn-sm" id="btnLobbyLeaveMatch">Leave Match</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('btnLobbyCopyCode')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(activeMatch.invite_code);
+  });
+  document.getElementById('btnLobbyLeaveMatch')?.addEventListener('click', leaveMatch);
+}
+
+function subscribeToActiveMatch(match) {
+  if (matchSubscription) {
+    supabase.removeChannel(matchSubscription);
+    matchSubscription = null;
+  }
+  activeMatch = match;
+  updateMultiplayerBanner();
+  notifyGameTurnLock();
+
+  if (!match) return;
+  matchSubscription = subscribeToMatch(match.id, (updatedMatch) => {
+    const prevTurnPlayer = activeMatch?.current_turn_player_id;
+    activeMatch = updatedMatch;
+    if (
+      updatedMatch.game_state &&
+      Object.keys(updatedMatch.game_state).length > 0 &&
+      updatedMatch.current_turn_player_id !== prevTurnPlayer &&
+      updatedMatch.current_turn_player_id === currentUser?.id
+    ) {
+      window.CoasterGameBridge?.loadParkState(updatedMatch.game_state);
+    }
+    updateMultiplayerBanner();
+    notifyGameTurnLock();
+    renderLobbyBody();
+  });
+}
+
+function leaveMatch() {
+  if (matchSubscription) {
+    supabase.removeChannel(matchSubscription);
+    matchSubscription = null;
+  }
+  activeMatch = null;
+  updateMultiplayerBanner();
+  notifyGameTurnLock();
+  renderLobbyBody();
+}
+
+function injectLobbyModal() {
+  if (modalInjected) return;
+  modalInjected = true;
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-backdrop';
+  modal.id = 'coasterLobbyModal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'coasterLobbyTitle');
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width:540px;">
+      <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;">
+        <span id="coasterLobbyTitle">Online Account &amp; Multiplayer</span>
+        <button type="button" class="btn-outline btn-sm" id="btnCloseLobbyModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="coasterLobbyBody" style="max-height:70vh;overflow-y:auto;"></div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  document.getElementById('btnCloseLobbyModal').addEventListener('click', closeLobby);
+
+  const banner = document.createElement('div');
+  banner.id = 'lobbyMatchBanner';
+  banner.style.cssText = 'display:none;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:1200;background:rgba(15,23,42,.95);color:#f8fafc;border:1px solid rgba(250,204,21,.5);border-radius:8px;padding:.5rem .85rem;font-size:.82rem;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:92vw;';
+  document.body.appendChild(banner);
+}
+
+function setLobbyStatus(msg, isError = false) {
+  const el = document.getElementById('lobbyStatusMsg');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = isError ? '#f87171' : '#4ade80';
+}
+
+async function renderLobbyBody() {
+  const body = document.getElementById('coasterLobbyBody');
+  if (!body) return;
+
+  if (!currentUser) {
+    body.innerHTML = `
+      <p style="margin-bottom:.75rem;">Sign in or create an account to use Solo Cloud Saves and Turn-Based Multiplayer.</p>
+      <div class="form-group">
+        <label for="lobbyEmail">Email</label>
+        <input type="email" id="lobbyEmail" placeholder="you@example.com">
+      </div>
+      <div class="form-group">
+        <label for="lobbyPassword">Password</label>
+        <input type="password" id="lobbyPassword" placeholder="Password (6+ chars)">
+      </div>
+      <div class="form-group">
+        <label for="lobbyUsername">Username (for Sign Up)</label>
+        <input type="text" id="lobbyUsername" placeholder="ParkCEO">
+      </div>
+      <div id="lobbyStatusMsg" style="min-height:1.2rem;font-size:.82rem;margin-bottom:.6rem;"></div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+        <button type="button" class="btn-gold" id="btnLobbyLogin">Log In</button>
+        <button type="button" class="btn-outline" id="btnLobbySignup">Sign Up</button>
+      </div>
+    `;
+
+    document.getElementById('btnLobbyLogin').addEventListener('click', async () => {
+      const email = document.getElementById('lobbyEmail').value.trim();
+      const password = document.getElementById('lobbyPassword').value;
+      try {
+        setLobbyStatus('Logging in...');
+        currentUser = await logIn(email, password);
+        renderLobbyBody();
+      } catch (err) {
+        setLobbyStatus(err.message || 'Login failed', true);
+      }
+    });
+
+    document.getElementById('btnLobbySignup').addEventListener('click', async () => {
+      const email = document.getElementById('lobbyEmail').value.trim();
+      const password = document.getElementById('lobbyPassword').value;
+      const username = document.getElementById('lobbyUsername').value.trim() || 'CEO';
+      try {
+        setLobbyStatus('Creating account...');
+        currentUser = await signUp(email, password, username);
+        setLobbyStatus('Account created! Check email if confirmation is required.');
+        if (currentUser) renderLobbyBody();
+      } catch (err) {
+        setLobbyStatus(err.message || 'Sign up failed', true);
+      }
+    });
+    return;
+  }
+
+  const hasActiveGame = !!(window.CoasterGameBridge && window.CoasterGameBridge.getParkState());
+  body.innerHTML = `
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
+      <div>
+        <div style="font-size:.75rem;opacity:.75;">Signed in as</div>
+        <strong>${currentUser.email || currentUser.id}</strong>
+      </div>
+      <button type="button" class="btn-outline btn-sm" id="btnLobbyLogout">Log Out</button>
+    </div>
+
+    <div id="lobbyStatusMsg" style="min-height:1.2rem;font-size:.82rem;margin-bottom:.6rem;"></div>
+
+    <div class="card" style="margin-bottom:.75rem;">
+      <h4 style="margin-top:0;">Turn-Based Multiplayer</h4>
+      ${activeMatch ? `
+        <p style="margin:.35rem 0;">Active Match: <strong>${activeMatch.invite_code}</strong> (${activeMatch.turn_mode})</p>
+        <p style="margin:.35rem 0;">Status: <strong>${isMultiplayerTurnLocked() ? 'Waiting for other player' : 'Your Turn'}</strong></p>
+        <div style="display:flex;gap:.5rem;margin-top:.5rem;">
+          ${activeMatch.game_state && Object.keys(activeMatch.game_state).length > 0 ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyLoadMatchState">Load Match State</button>' : ''}
+          <button type="button" class="btn-outline btn-sm" id="btnLobbyLeaveInside">Leave Match</button>
+        </div>
+      ` : `
+        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem;">
+          <select id="lobbyTurnMode" style="width:auto;">
+            <option value="live">Live Turns</option>
+            <option value="12h">12h Turns</option>
+            <option value="24h" selected>24h Turns</option>
+          </select>
+          <button type="button" class="btn-gold btn-sm" id="btnLobbyCreateMatch">Create Match</button>
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+          <input type="text" id="lobbyInviteCode" placeholder="5-letter code" style="text-transform:uppercase;">
+          <button type="button" class="btn-primary btn-sm" id="btnLobbyJoinMatch">Join</button>
+        </div>
+      `}
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0;">Solo Cloud Saves</h4>
+      <div style="display:flex;gap:.5rem;margin-bottom:.6rem;">
+        <input type="text" id="lobbyCloudSaveName" placeholder="Park save name">
+        <button type="button" class="btn-primary btn-sm" id="btnLobbySaveCloud" ${hasActiveGame ? '' : 'disabled'}>Save Current</button>
+      </div>
+      <div id="lobbyCloudSavesList" style="font-size:.82rem;">Loading cloud saves...</div>
+    </div>
+  `;
+
+  document.getElementById('btnLobbyLogout').addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    currentUser = null;
+    leaveMatch();
+    renderLobbyBody();
+  });
+
+  if (activeMatch) {
+    document.getElementById('btnLobbyLeaveInside')?.addEventListener('click', leaveMatch);
+    document.getElementById('btnLobbyLoadMatchState')?.addEventListener('click', () => {
+      if (window.CoasterGameBridge?.loadParkState(activeMatch.game_state)) {
+        closeLobby();
+      } else {
+        setLobbyStatus('No saved board state in this match yet.', true);
+      }
+    });
+  } else {
+    document.getElementById('btnLobbyCreateMatch').addEventListener('click', async () => {
+      const turnMode = document.getElementById('lobbyTurnMode').value;
+      const initialState = window.CoasterGameBridge?.getParkState() || {};
+      try {
+        setLobbyStatus('Creating match...');
+        const match = await createMultiplayerMatch(turnMode, initialState);
+        subscribeToActiveMatch(match);
+        setLobbyStatus(`Match created! Invite code: ${match.invite_code}`);
+        renderLobbyBody();
+      } catch (err) {
+        setLobbyStatus(err.message || 'Could not create match', true);
+      }
+    });
+
+    document.getElementById('btnLobbyJoinMatch').addEventListener('click', async () => {
+      const code = document.getElementById('lobbyInviteCode').value.trim();
+      if (!code) return;
+      try {
+        setLobbyStatus('Joining match...');
+        const match = await joinMatchByCode(code);
+        subscribeToActiveMatch(match);
+        if (match.game_state && Object.keys(match.game_state).length > 0) {
+          window.CoasterGameBridge?.loadParkState(match.game_state);
+        }
+        setLobbyStatus(`Joined match ${match.invite_code}!`);
+        renderLobbyBody();
+      } catch (err) {
+        setLobbyStatus(err.message || 'Could not join match', true);
+      }
+    });
+  }
+
+  document.getElementById('btnLobbySaveCloud').addEventListener('click', async () => {
+    const state = window.CoasterGameBridge?.getParkState();
+    if (!state) return;
+    const name = document.getElementById('lobbyCloudSaveName').value.trim() || `Cloud Save (Yr ${window.gameState?.year || 1})`;
+    try {
+      setLobbyStatus('Saving to cloud...');
+      await saveSoloPark(name, state);
+      setLobbyStatus('Saved to cloud!');
+      loadCloudSavesIntoList();
+    } catch (err) {
+      setLobbyStatus(err.message || 'Cloud save failed', true);
+    }
+  });
+
+  loadCloudSavesIntoList();
+}
+
+async function loadCloudSavesIntoList() {
+  const listEl = document.getElementById('lobbyCloudSavesList');
+  if (!listEl) return;
+  try {
+    const saves = await loadSoloParks();
+    if (!saves || !saves.length) {
+      listEl.textContent = 'No cloud saves found.';
+      return;
+    }
+    listEl.innerHTML = saves.map(save => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:.35rem 0;border-top:1px solid rgba(255,255,255,.1);">
+        <div>
+          <strong>${save.park_name || 'Untitled Park'}</strong>
+          <div style="font-size:.72rem;opacity:.7;">${new Date(save.updated_at || save.created_at).toLocaleString()}</div>
+        </div>
+        <button type="button" class="btn-outline btn-sm" data-load-save-id="${save.id}">Load</button>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('[data-load-save-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const save = saves.find(s => String(s.id) === btn.dataset.loadSaveId);
+        if (save && window.CoasterGameBridge?.loadParkState(save.park_state)) {
+          closeLobby();
+        } else {
+          setLobbyStatus('Could not restore this cloud save.', true);
+        }
+      });
+    });
+  } catch (err) {
+    listEl.textContent = `Could not load cloud saves: ${err.message}`;
+  }
+}
+
+export async function openLobby() {
+  injectLobbyModal();
+  try {
+    currentUser = await getCurrentUser();
+  } catch (_) {
+    currentUser = null;
+  }
+  document.getElementById('coasterLobbyModal').classList.add('active');
+  renderLobbyBody();
+}
+
+export function closeLobby() {
+  document.getElementById('coasterLobbyModal')?.classList.remove('active');
+}
+
+window.CoasterLobby = { open: openLobby, close: closeLobby };
+
+window.CoasterMultiplayer = {
+  get activeMatch() {
+    return activeMatch;
+  },
+  isLocked() {
+    return isMultiplayerTurnLocked();
+  },
+  async onLocalTurnEnded() {
+    if (!activeMatch || !currentUser || isMultiplayerTurnLocked()) return;
+    const state = window.CoasterGameBridge?.getParkState();
+    if (!state) return;
+    try {
+      const updated = await endMyTurn(activeMatch, state);
+      activeMatch = updated;
+      updateMultiplayerBanner();
+      notifyGameTurnLock();
+    } catch (err) {
+      console.error('Failed to sync multiplayer turn:', err);
+      alert(`Could not sync turn to multiplayer server: ${err.message}`);
+    }
+  }
+};
+
+window.addEventListener('DOMContentLoaded', async () => {
+  injectLobbyModal();
+  try {
+    currentUser = await getCurrentUser();
+  } catch (_) {
+    currentUser = null;
+  }
+});

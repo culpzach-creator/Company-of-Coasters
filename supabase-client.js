@@ -1,8 +1,8 @@
 // supabase-client.js
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const SUPABASE_URL = https://bnmlxnxrphbkheecxndn.supabase.co
-const SUPABASE_KEY = sb_publishable_bnT8RcfC_ugut0_h9-1nQg_zsbWxWvE
+const SUPABASE_URL = 'https://bnmlxnxrphbkheecxndn.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_bnT8RcfC_ugut0_h9-1nQg_zsbWxWvE';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 

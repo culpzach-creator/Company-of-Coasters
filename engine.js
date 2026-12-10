@@ -5637,6 +5637,7 @@ function getAdvisorState(player, advisorId) {
 }
 
 function hireAdvisor(advisorId, tierId = null) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   if (!player) return;
   const advisor = getAdvisorState(player, advisorId);
@@ -5810,6 +5811,7 @@ function getParkTicketPricingState(park, ownerPlayer = null, summaryOverride = n
 }
 
 function setParkTicketPrice(parkId, rawPrice) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const value = Number(rawPrice);
@@ -6347,12 +6349,20 @@ function toggleParkDrawer(open) {
   if (open) renderParkDrawer();
 }
 
+function isMultiplayerLocked() {
+  return !!(window.CoasterMultiplayer && typeof window.CoasterMultiplayer.isLocked === "function" && window.CoasterMultiplayer.isLocked());
+}
+
+function isBoardReadOnly() {
+  return gameState.inspectedPlayerIdx !== gameState.activePlayerIdx || isMultiplayerLocked();
+}
+
 function renderAll() {
   if (!gameState.players.length) return;
   scenicSceneCache = null;
   recalculateGlobalRecords();
   const activePlayer = gameState.players[gameState.activePlayerIdx];
-  document.getElementById("btnEndTurn").disabled = !!gameState.gameOver;
+  document.getElementById("btnEndTurn").disabled = !!gameState.gameOver || isMultiplayerLocked();
   const inspectedPlayer = gameState.players[gameState.inspectedPlayerIdx];
   if (!inspectedPlayer.parks.some(pk => pk.id === gameState.selectedParkId)) {
     gameState.selectedParkId = inspectedPlayer.parks[0].id;
@@ -6515,10 +6525,13 @@ function getChainPriceRange(prices) {
 }
 
 function renderLeftSidebar(inspectedPlayer) {
-  const isRO = gameState.inspectedPlayerIdx !== gameState.activePlayerIdx;
-  document.getElementById("inspectionNoticeBox").innerHTML = isRO
-    ? `<div class="chain-inspection-notice"><span>Viewing <strong>${escapeHtml(inspectedPlayer.chainName)}</strong></span><button class="btn-primary btn-sm" onclick="returnToOwnChain()">My Chain</button></div>`
-    : "";
+  const isRO = isBoardReadOnly();
+  const mpLocked = isMultiplayerLocked();
+  document.getElementById("inspectionNoticeBox").innerHTML = mpLocked
+    ? `<div class="chain-inspection-notice"><span>Multiplayer: <strong>Waiting for other player's turn</strong> (Read-Only)</span></div>`
+    : (isRO
+      ? `<div class="chain-inspection-notice"><span>Viewing <strong>${escapeHtml(inspectedPlayer.chainName)}</strong></span><button class="btn-primary btn-sm" onclick="returnToOwnChain()">My Chain</button></div>`
+      : "");
 
   const parkListEl = document.getElementById("parkListContainer");
   parkListEl.innerHTML = "";
@@ -6652,7 +6665,7 @@ function renderHexInspector() {
 
 function renderParkDrawer() {
   const inspectedPlayer = gameState.players[gameState.inspectedPlayerIdx];
-  const isRO = gameState.inspectedPlayerIdx !== gameState.activePlayerIdx;
+  const isRO = isBoardReadOnly();
   const park = inspectedPlayer.parks.find(pk => pk.id === gameState.selectedParkId) || inspectedPlayer.parks[0];
   const hexObj = gameState.hexByKey.get(park.hexKey);
   const totMult = getTotalHexAttendanceMultiplier(hexObj, inspectedPlayer);
@@ -6934,6 +6947,7 @@ function saveZoneEditor(parkId) {
 }
 
 function unlockExpansionLand(parkId, zoneId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   if (!park) return;
@@ -6963,7 +6977,7 @@ function getThemedLandTileUpgrade(park, zone, player) {
 }
 
 function upgradeThemedLandTiles(parkId, zoneId) {
-  if (gameState.inspectedPlayerIdx !== gameState.activePlayerIdx) return;
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const zone = park?.zones.find(item => item.id === zoneId);
@@ -6987,7 +7001,7 @@ function upgradeThemedLandTiles(parkId, zoneId) {
 }
 
 function setCampusLandTheme(parkId, zoneId, themeId) {
-  if (gameState.inspectedPlayerIdx !== gameState.activePlayerIdx) return;
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const zone = park?.zones.find(item => item.id === zoneId);
@@ -7008,6 +7022,7 @@ function returnToOwnChain() {
 /* --- 8. CONSTRUCTION ON HEX TILES (1-HEX & 2-HEX DIAGONAL) --- */
 
 function openBuyParkOnHexModal(hexKey) {
+  if (isBoardReadOnly()) return;
   const hex = gameState.hexByKey.get(hexKey);
   const player = gameState.players[gameState.activePlayerIdx];
   const check = canPlayerBuildParkOnHex(player, hex);
@@ -7022,6 +7037,7 @@ function openBuyParkOnHexModal(hexKey) {
 }
 
 function purchaseNewParkOnHex(hexKey, tier, finalCost) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const hex = gameState.hexByKey.get(hexKey);
   if (!hex || hex.parkId || player.cash < finalCost) return;
@@ -7197,6 +7213,7 @@ function canBuildRideModelInPark(park, model, cat) {
 }
 
 function openWeenieModal(parkId, tileKey) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const tile = park?.tiles.find(item => item.key === tileKey);
@@ -7245,6 +7262,7 @@ function openWeenieModal(parkId, tileKey) {
 }
 
 function buildWeenie(parkId, tileKey, weenieId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const tile = park?.tiles.find(item => item.key === tileKey);
@@ -7295,6 +7313,7 @@ function buildWeenie(parkId, tileKey, weenieId) {
 }
 
 function openBuildModal(tileKey) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === gameState.selectedParkId);
   const tile = park?.tiles.find(item => item.key === tileKey);
@@ -7937,6 +7956,7 @@ function updateCustomizerPreview() {
 }
 
 function confirmBuildRide() {
+  if (isBoardReadOnly()) return;
   const specs = calculateCustomizedRideSpecs();
   if (!specs) return;
   const player = gameState.players[gameState.activePlayerIdx];
@@ -8097,6 +8117,7 @@ function confirmBuildRide() {
 }
 
 function upgradeRideScenery(parkId, plotId, rideId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(pk => pk.id === parkId);
   const ride = park.rides.find(r => r.id === rideId);
@@ -8151,6 +8172,7 @@ function payRideInspection(parkId, plotId, rideId, fromModal = false) {
 }
 
 function refurbishRide(parkId, rideId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(item => item.id === parkId);
   const ride = park?.rides.find(item => item.id === rideId);
@@ -8166,6 +8188,7 @@ function refurbishRide(parkId, rideId) {
 }
 
 function refurbishEndOfLifeRide(parkId, plotId, rideId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players.find(p => p.parks.some(pk => pk.id === parkId));
   const park = player.parks.find(pk => pk.id === parkId);
   const ride = park.rides.find(r => r.id === rideId);
@@ -8210,6 +8233,7 @@ function letEndOfLifeRideDemolish(parkId, plotId, rideId) {
 }
 
 function demolishSingleRide(parkId, plotId, rideId) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   const park = player.parks.find(pk => pk.id === parkId);
   const ride = park?.rides.find(item => item.id === rideId);
@@ -8223,6 +8247,7 @@ function demolishSingleRide(parkId, plotId, rideId) {
 
 
 function researchRideDirectly(modelId, cost, modelName) {
+  if (isBoardReadOnly()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   if (player.cash < cost) return;
   player.cash -= cost;
@@ -8234,7 +8259,7 @@ function researchRideDirectly(modelId, cost, modelName) {
 /* --- 9. TURN RESOLUTION & AI LOGIC --- */
 
 function endPlayerTurn() {
-  if (gameState.gameOver) return;
+  if (gameState.gameOver || isMultiplayerLocked()) return;
   const player = gameState.players[gameState.activePlayerIdx];
   if (GAME_SETTINGS.confirmEndTurn && player.cash >= 2 && player.parks.some(park =>
     park.tiles.some(tile => tile.landId === "south_entry" && tile.state === "cleared" &&
@@ -8248,10 +8273,16 @@ function endPlayerTurn() {
     gameState.selectedParkId = gameState.players[nextIdx].parks[0].id;
     gameState.selectedHexKey = gameState.players[nextIdx].parks[0].hexKey;
     renderAll();
+    if (window.CoasterMultiplayer && typeof window.CoasterMultiplayer.onLocalTurnEnded === "function") {
+      window.CoasterMultiplayer.onLocalTurnEnded();
+    }
     return;
   }
   for (const p of gameState.players) if (p.isAI) executeAITurn(p);
   resolveSeasonEnd();
+  if (window.CoasterMultiplayer && typeof window.CoasterMultiplayer.onLocalTurnEnded === "function") {
+    window.CoasterMultiplayer.onLocalTurnEnded();
+  }
 }
 
 function getAILegendStrategyProfile(bot) {
@@ -9443,6 +9474,7 @@ function openLegendInfoModal(playerIdx = gameState.activePlayerIdx) {
 }
 
 function openRenameModal(type, parkId, plotId = null, rideId = null) {
+  if (isBoardReadOnly()) return;
   const park = gameState.players[gameState.activePlayerIdx].parks.find(pk => pk.id === parkId);
   if (!park) return;
   const item = type === "park" ? park :
@@ -9511,3 +9543,25 @@ window.addEventListener("DOMContentLoaded", () => {
   initMapCanvasEvents();
   buildUSHexGrid();
 });
+
+window.CoasterGameBridge = {
+  getParkState() {
+    if (!gameState || !Array.isArray(gameState.players) || !gameState.players.length) {
+      return null;
+    }
+    return JSON.parse(createGameSave());
+  },
+  loadParkState(state) {
+    if (!state || (typeof state === "object" && !state.graph)) {
+      return false;
+    }
+    const text = typeof state === "string" ? state : JSON.stringify(state);
+    restoreGameSave(text);
+    return true;
+  },
+  refreshTurnLockUI() {
+    if (gameState && Array.isArray(gameState.players) && gameState.players.length) {
+      renderAll();
+    }
+  }
+};

@@ -188,7 +188,7 @@
     <p>Build your theme park empire.</p>
     <div class="home-actions">
       <button class="btn-gold" onclick="openSetupModal()">New Game</button>
-      <button class="btn-outline" disabled>Multiplayer <small>Coming soon</small></button>
+      <button class="btn-outline" id="btnMultiplayerMenu" type="button" onclick="window.CoasterLobby?.open()">Multiplayer &amp; Cloud</button>
       <button class="btn-outline" type="button" onclick="openSettings()">Settings</button>
       <button class="btn-outline" type="button" onclick="openTutorialConfirmation()">Tutorial</button>
       <button class="btn-outline home-load" type="button" onclick="openLoadGame()">Load Game</button>
@@ -675,5 +675,31 @@
 <script src="savegame.js"></script>
 <script src="engine.js"></script>
 <script src="final-awards.js"></script>
+<script type="module">
+  import './lobby-ui.js';
+  import {
+    signUp,
+    logIn,
+    getCurrentUser,
+    saveSoloPark,
+    loadSoloParks,
+    createMultiplayerMatch,
+    joinMatchByCode,
+    endMyTurn,
+    subscribeToMatch
+  } from './supabase-client.js';
+
+  window.CoasterBackend = {
+    signUp,
+    logIn,
+    getCurrentUser,
+    saveSoloPark,
+    loadSoloParks,
+    createMultiplayerMatch,
+    joinMatchByCode,
+    endMyTurn,
+    subscribeToMatch
+  };
+</script>
 </body>
 </html>
