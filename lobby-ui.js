@@ -205,8 +205,10 @@ async function renderLobbyBody() {
       ${activeMatch ? `
         <p style="margin:.35rem 0;">Active Match: <strong>${activeMatch.invite_code}</strong> (${activeMatch.turn_mode})</p>
         <p style="margin:.35rem 0;">Status: <strong>${isMultiplayerTurnLocked() ? 'Waiting for other player' : 'Your Turn'}</strong></p>
-        <div style="display:flex;gap:.5rem;margin-top:.5rem;">
+        <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;">
+          ${!hasActiveGame && !isMultiplayerTurnLocked() ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyStartSetup">Set Up &amp; Start Match</button>' : ''}
           ${activeMatch.game_state && Object.keys(activeMatch.game_state).length > 0 ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyLoadMatchState">Load Match State</button>' : ''}
+          <button type="button" class="btn-outline btn-sm" id="btnLobbyCopyCodeModal">Copy Code</button>
           <button type="button" class="btn-outline btn-sm" id="btnLobbyLeaveInside">Leave Match</button>
         </div>
       ` : `
@@ -243,6 +245,16 @@ async function renderLobbyBody() {
   });
 
   if (activeMatch) {
+    document.getElementById('btnLobbyStartSetup')?.addEventListener('click', () => {
+      closeLobby();
+      if (typeof window.openSetupModal === 'function') {
+        window.openSetupModal();
+      }
+    });
+    document.getElementById('btnLobbyCopyCodeModal')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(activeMatch.invite_code);
+      setLobbyStatus(`Copied invite code: ${activeMatch.invite_code}`);
+    });
     document.getElementById('btnLobbyLeaveInside')?.addEventListener('click', leaveMatch);
     document.getElementById('btnLobbyLoadMatchState')?.addEventListener('click', () => {
       if (window.CoasterGameBridge?.loadParkState(activeMatch.game_state)) {
