@@ -19,7 +19,6 @@ let matchSubscription = null;
 let matchPollTimerId = null;
 let modalInjected = false;
 let profileNamesById = {};
-let bannerTimerId = null;
 
 async function ensureUserProfile(user, preferredUsername = null) {
   if (!user || !user.id) return;
@@ -80,7 +79,7 @@ async function refreshMatchProfileNames(match) {
       for (const row of data) {
         if (row.id && row.username) profileNamesById[row.id] = row.username;
       }
-      updateMultiplayerBanner();
+      updateHudLobbyButton();
       if (document.getElementById('coasterLobbyModal')?.classList.contains('active')) {
         renderLobbyBody();
       }
@@ -90,43 +89,19 @@ async function refreshMatchProfileNames(match) {
   }
 }
 
-function updateMultiplayerBanner() {
-  const banner = document.getElementById('lobbyMatchBanner');
-  if (!banner) return;
+function updateHudLobbyButton() {
+  const btn = document.getElementById('btnHudCloudLobby');
+  if (!btn) return;
   if (!activeMatch) {
-    banner.style.display = 'none';
-    banner.innerHTML = '';
-    if (bannerTimerId) {
-      clearInterval(bannerTimerId);
-      bannerTimerId = null;
-    }
+    btn.textContent = 'Cloud / MP';
+    btn.style.borderColor = '';
+    btn.style.color = '';
     return;
   }
   const locked = isMultiplayerTurnLocked();
-  const countdown = formatTurnCountdown(activeMatch.turn_expires_at);
-  banner.style.display = 'flex';
-  banner.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;flex-wrap:wrap;">
-      <div>
-        <strong>Multiplayer Match: ${activeMatch.invite_code}</strong>
-        <span style="margin-left:.5rem;color:${locked ? '#f87171' : '#4ade80'};">
-          ${getTurnPlayerLabel(activeMatch)}
-        </span>
-        ${countdown ? `<span style="margin-left:.5rem;opacity:.8;font-size:.78rem;">(${countdown})</span>` : ''}
-      </div>
-      <div style="display:flex;gap:.4rem;">
-        <button type="button" class="btn-outline btn-sm" id="btnLobbyCopyCode">Copy Code</button>
-        <button type="button" class="btn-outline btn-sm" id="btnLobbyLeaveMatch">Leave Match</button>
-      </div>
-    </div>
-  `;
-  document.getElementById('btnLobbyCopyCode')?.addEventListener('click', () => {
-    navigator.clipboard?.writeText(activeMatch.invite_code);
-  });
-  document.getElementById('btnLobbyLeaveMatch')?.addEventListener('click', leaveMatch);
-  if (activeMatch.turn_expires_at && !bannerTimerId) {
-    bannerTimerId = setInterval(updateMultiplayerBanner, 30000);
-  }
+  btn.textContent = locked ? `MP: Waiting (${activeMatch.invite_code})` : `MP: Your Turn (${activeMatch.invite_code})`;
+  btn.style.borderColor = locked ? '#f87171' : '#4ade80';
+  btn.style.color = locked ? '#f87171' : '#4ade80';
 }
 
 function handleMatchUpdate(updatedMatch) {
@@ -159,7 +134,7 @@ function handleMatchUpdate(updatedMatch) {
       preserveView: alreadyInGame
     });
   }
-  updateMultiplayerBanner();
+  updateHudLobbyButton();
   notifyGameTurnLock();
   if (document.getElementById('coasterLobbyModal')?.classList.contains('active')) {
     renderLobbyBody();
@@ -180,7 +155,7 @@ function subscribeToActiveMatch(match) {
     try { localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, match.id); } catch (_) {}
     refreshMatchProfileNames(match);
   }
-  updateMultiplayerBanner();
+  updateHudLobbyButton();
   notifyGameTurnLock();
 
   if (!match) return;
@@ -209,7 +184,7 @@ function leaveMatch() {
   }
   activeMatch = null;
   try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (_) {}
-  updateMultiplayerBanner();
+  updateHudLobbyButton();
   notifyGameTurnLock();
   renderLobbyBody();
 }
@@ -237,11 +212,6 @@ function injectLobbyModal() {
   document.body.appendChild(modal);
 
   document.getElementById('btnCloseLobbyModal').addEventListener('click', closeLobby);
-
-  const banner = document.createElement('div');
-  banner.id = 'lobbyMatchBanner';
-  banner.style.cssText = 'display:none;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:1200;background:rgba(15,23,42,.95);color:#f8fafc;border:1px solid rgba(250,204,21,.5);border-radius:8px;padding:.5rem .85rem;font-size:.82rem;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:92vw;';
-  document.body.appendChild(banner);
 }
 
 function setLobbyStatus(msg, isError = false) {
@@ -324,7 +294,7 @@ async function renderLobbyBody() {
       <h4 style="margin-top:0;">Turn-Based Multiplayer</h4>
       ${activeMatch ? `
         <p style="margin:.35rem 0;">Active Match: <strong>${activeMatch.invite_code}</strong> (${activeMatch.turn_mode})</p>
-        <p style="margin:.35rem 0;">Status: <strong>${getTurnPlayerLabel(activeMatch)}</strong></p>
+        <p style="margin:.35rem 0;">Status: <strong>${getTurnPlayerLabel(activeMatch)}</strong>${activeMatch.turn_expires_at ? ` <span style="opacity:.8;font-size:.8rem;">(${formatTurnCountdown(activeMatch.turn_expires_at)})</span>` : ''}</p>
         <div style="margin:.45rem 0;font-size:.82rem;">
           <strong>Players in Lobby (${(activeMatch.player_ids || []).length}):</strong>
           <ul style="margin:.25rem 0 0 1.1rem;padding:0;">
@@ -509,7 +479,7 @@ window.CoasterMultiplayer = {
     try {
       const updated = await endMyTurn(activeMatch, state);
       activeMatch = updated;
-      updateMultiplayerBanner();
+      updateHudLobbyButton();
       notifyGameTurnLock();
     } catch (err) {
       console.error('Failed to sync multiplayer turn:', err);

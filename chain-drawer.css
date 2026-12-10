@@ -114,7 +114,7 @@
 #panelLeftSidebar .chain-status-line { display: flex; flex-wrap: wrap; gap: .3rem; margin: .45rem 0; }
 #panelLeftSidebar .badge { border-radius: 2px; white-space: normal; }
 #panelLeftSidebar .chain-warning { margin: .45rem 0; color: #ffaaa0; font-size: .72rem; line-height: 1.4; }
-#panelLeftSidebar .chain-card-actions { display: flex; gap: .35rem; margin-top: .55rem; }
+#panelLeftSidebar .chain-card-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
 #panelLeftSidebar .chain-card-actions button { flex: 1; }
 #panelLeftSidebar .btn-outline,
 #panelLeftSidebar .btn-primary {
@@ -186,5 +186,24 @@
 #panelLeftSidebar .chain-feed-heading { margin-top: 1rem; }
 #panelLeftSidebar .chain-event { padding: .5rem .2rem; border-bottom: 1px solid #526c76; color: #d7e1dc; font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  #panelLeftSidebar { width: min(360px, 94vw); }
+  #panelLeftSidebar {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100vw;
+    height: min(58vh, 460px);
+    z-index: 45;
+  }
+  #panelLeftSidebar .sidebar-drawer-content {
+    width: 100%;
+    height: 100%;
+    margin-top: 0;
+    transform: none;
+    border-left: 0;
+    border-top: 2px solid #d6aa48;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -10px 28px #000a;
+  }
 }

@@ -26,7 +26,19 @@
   color: var(--text-main);
 }
 @media (max-width: 760px) {
-  #parkZoneDrawer { width: min(calc(360px / var(--ui-scale, 1)), calc(94vw / var(--ui-scale, 1))); }
+  #parkZoneDrawer {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100vw;
+    height: min(58vh, 460px);
+    transform: none;
+    border-right: 0;
+    border-top: 2px solid #d6aa48;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -10px 28px #000a;
+  }
 }
 
 #parkZoneDrawer[data-panel] { background-image:

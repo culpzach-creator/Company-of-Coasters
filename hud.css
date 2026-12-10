@@ -383,9 +383,17 @@ header.game-header {
 @media (max-width: 900px) {
   #topHud {
     grid-template-columns: minmax(0, 1fr) 86px minmax(0, 1fr);
-    grid-template-areas: "player player settings" "bank logo turn" "stats stats stats";
+    grid-template-areas: "player player settings" "bank logo turn" "stats stats cloud";
     gap: 7px;
     padding: 8px 8px 25px;
+  }
+  #topHud #btnHudCloudLobby {
+    grid-area: cloud;
+    justify-self: end;
+    align-self: center;
+    min-height: 38px;
+    font-size: .72rem;
+    padding: .3rem .55rem;
   }
   #topHud .hud-left,
   #topHud .hud-right { display: contents; }
@@ -413,4 +421,18 @@ header.game-header {
   #topHud .hud-player-details { padding: 6px; }
   #topHud #hudBankBox { padding-inline: 5px; }
   #topHud #btnEndTurn { min-height: 46px; font-size: .72rem; }
+}
+
+@media (pointer: coarse) {
+  button,
+  .toolbar-tab-btn,
+  .btn-outline,
+  .btn-primary,
+  .btn-gold {
+    min-height: 40px;
+  }
+  .map-bottom-left,
+  .map-top-bar {
+    gap: 6px;
+  }
 }

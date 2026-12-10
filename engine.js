@@ -1258,6 +1258,90 @@ function initMapCanvasEvents() {
       if (!gameState.camera.moved && e.target === canvas) handleCanvasClick(e);
     }
   });
+  canvas.style.touchAction = "none";
+  let activeTouchMode = null;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let touchMoved = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  canvas.addEventListener("touchstart", e => {
+    if (e.touches.length === 1) {
+      e.preventDefault();
+      activeTouchMode = "pan";
+      touchMoved = false;
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      gameState.camera.isDragging = true;
+      gameState.camera.moved = false;
+      gameState.camera.startX = t.clientX - gameState.camera.x;
+      gameState.camera.startY = t.clientY - gameState.camera.y;
+    } else if (e.touches.length === 2) {
+      e.preventDefault();
+      activeTouchMode = "pinch";
+      gameState.camera.isDragging = false;
+      const [t1, t2] = e.touches;
+      pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+      pinchStartZoom = gameState.camera.zoom;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("touchmove", e => {
+    if (activeTouchMode === "pan" && e.touches.length === 1) {
+      e.preventDefault();
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 6) {
+        touchMoved = true;
+        gameState.camera.moved = true;
+      }
+      gameState.camera.x = t.clientX - gameState.camera.startX;
+      gameState.camera.y = t.clientY - gameState.camera.startY;
+      requestAnimationFrame(drawMapCanvas);
+    } else if (activeTouchMode === "pinch" && e.touches.length === 2) {
+      e.preventDefault();
+      const [t1, t2] = e.touches;
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+      const rect = canvas.getBoundingClientRect();
+      const mx = ((t1.clientX + t2.clientX) / 2) - rect.left;
+      const my = ((t1.clientY + t2.clientY) / 2) - rect.top;
+      const minZoom = gameState.mapViewMode === "national" && gameState.mapId === "europe" ? 0.25 : 0.55;
+      const pz = gameState.camera.zoom;
+      const nz = Math.min(3.5, Math.max(minZoom, pinchStartZoom * (dist / pinchStartDist)));
+      gameState.camera.x = mx - ((mx - gameState.camera.x) / pz) * nz;
+      gameState.camera.y = my - ((my - gameState.camera.y) / pz) * nz;
+      gameState.camera.zoom = nz;
+      requestAnimationFrame(drawMapCanvas);
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("touchend", e => {
+    if (activeTouchMode === "pan" && e.touches.length === 0) {
+      gameState.camera.isDragging = false;
+      if (!touchMoved && e.changedTouches.length === 1) {
+        const t = e.changedTouches[0];
+        const synth = { clientX: t.clientX, clientY: t.clientY, target: canvas };
+        const now = Date.now();
+        if (now - lastTapTime < 340 && Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 28) {
+          lastTapTime = 0;
+          handleCanvasDoubleClick(synth);
+        } else {
+          lastTapTime = now;
+          lastTapX = t.clientX;
+          lastTapY = t.clientY;
+          handleCanvasClick(synth);
+        }
+      }
+      activeTouchMode = null;
+    } else if (e.touches.length < 2 && activeTouchMode === "pinch") {
+      activeTouchMode = null;
+    }
+  });
+
   canvas.addEventListener("dblclick", e => handleCanvasDoubleClick(e));
   canvas.addEventListener("wheel", e => {
     e.preventDefault();
