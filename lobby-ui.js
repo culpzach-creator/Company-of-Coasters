@@ -103,6 +103,7 @@ function injectLobbyModal() {
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
   modal.id = 'coasterLobbyModal';
+  modal.style.zIndex = '130';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'coasterLobbyTitle');
@@ -137,19 +138,20 @@ async function renderLobbyBody() {
   if (!body) return;
 
   if (!currentUser) {
+    const inputStyle = 'width:100%;box-sizing:border-box;background:#071724;color:#f5e8c1;border:1px solid #a78338;padding:.45rem .6rem;border-radius:4px;';
     body.innerHTML = `
       <p style="margin-bottom:.75rem;">Sign in or create an account to use Solo Cloud Saves and Turn-Based Multiplayer.</p>
       <div class="form-group">
         <label for="lobbyEmail">Email</label>
-        <input type="email" id="lobbyEmail" placeholder="you@example.com">
+        <input type="email" id="lobbyEmail" placeholder="you@example.com" style="${inputStyle}">
       </div>
       <div class="form-group">
         <label for="lobbyPassword">Password</label>
-        <input type="password" id="lobbyPassword" placeholder="Password (6+ chars)">
+        <input type="password" id="lobbyPassword" placeholder="Password (6+ chars)" style="${inputStyle}">
       </div>
       <div class="form-group">
         <label for="lobbyUsername">Username (for Sign Up)</label>
-        <input type="text" id="lobbyUsername" placeholder="ParkCEO">
+        <input type="text" id="lobbyUsername" placeholder="ParkCEO" style="${inputStyle}">
       </div>
       <div id="lobbyStatusMsg" style="min-height:1.2rem;font-size:.82rem;margin-bottom:.6rem;"></div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
@@ -373,11 +375,17 @@ window.CoasterMultiplayer = {
   }
 };
 
-window.addEventListener('DOMContentLoaded', async () => {
+async function initLobby() {
   injectLobbyModal();
   try {
     currentUser = await getCurrentUser();
   } catch (_) {
     currentUser = null;
   }
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initLobby);
+} else {
+  initLobby();
+}
