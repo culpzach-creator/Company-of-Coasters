@@ -16,9 +16,30 @@ const ACTIVE_MATCH_STORAGE_KEY = 'coc_active_match_id';
 let currentUser = null;
 let activeMatch = null;
 let matchSubscription = null;
+let matchPollTimerId = null;
 let modalInjected = false;
 let profileNamesById = {};
 let bannerTimerId = null;
+
+async function ensureUserProfile(user, preferredUsername = null) {
+  if (!user || !user.id) return;
+  try {
+    const { data: existing } = await supabase
+      .from('profiles')
+      .select('id, username')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (existing && existing.username) {
+      profileNamesById[user.id] = existing.username;
+      return;
+    }
+    const fallbackName = preferredUsername || user.email?.split('@')[0] || `Player-${user.id.slice(0, 5)}`;
+    await supabase.from('profiles').upsert({ id: user.id, username: fallbackName });
+    profileNamesById[user.id] = fallbackName;
+  } catch (_) {
+    // Non-fatal if profiles table is unreachable
+  }
+}
 
 function isMultiplayerTurnLocked() {
   if (!activeMatch || !currentUser) return false;
@@ -108,10 +129,51 @@ function updateMultiplayerBanner() {
   }
 }
 
+function handleMatchUpdate(updatedMatch) {
+  if (!updatedMatch) return;
+  const prevTurnPlayer = activeMatch?.current_turn_player_id;
+  const prevCount = Array.isArray(activeMatch?.player_ids) ? activeMatch.player_ids.length : 0;
+  const nextCount = Array.isArray(updatedMatch.player_ids) ? updatedMatch.player_ids.length : 0;
+  const changed = !activeMatch ||
+    prevTurnPlayer !== updatedMatch.current_turn_player_id ||
+    prevCount !== nextCount ||
+    activeMatch.updated_at !== updatedMatch.updated_at;
+  if (!changed) return;
+
+  activeMatch = updatedMatch;
+  refreshMatchProfileNames(updatedMatch);
+
+  if (nextCount > prevCount && prevCount > 0) {
+    setLobbyStatus(`Player joined match ${updatedMatch.invite_code}! (${nextCount} players in lobby)`);
+  }
+
+  if (
+    updatedMatch.game_state &&
+    Object.keys(updatedMatch.game_state).length > 0 &&
+    updatedMatch.current_turn_player_id !== prevTurnPlayer &&
+    updatedMatch.current_turn_player_id === currentUser?.id
+  ) {
+    const alreadyInGame = !!(window.CoasterGameBridge && window.CoasterGameBridge.getParkState());
+    window.CoasterGameBridge?.loadParkState(updatedMatch.game_state, {
+      preserveActivePlayer: true,
+      preserveView: alreadyInGame
+    });
+  }
+  updateMultiplayerBanner();
+  notifyGameTurnLock();
+  if (document.getElementById('coasterLobbyModal')?.classList.contains('active')) {
+    renderLobbyBody();
+  }
+}
+
 function subscribeToActiveMatch(match) {
   if (matchSubscription) {
     supabase.removeChannel(matchSubscription);
     matchSubscription = null;
+  }
+  if (matchPollTimerId) {
+    clearInterval(matchPollTimerId);
+    matchPollTimerId = null;
   }
   activeMatch = match;
   if (match?.id) {
@@ -122,28 +184,28 @@ function subscribeToActiveMatch(match) {
   notifyGameTurnLock();
 
   if (!match) return;
-  matchSubscription = subscribeToMatch(match.id, (updatedMatch) => {
-    const prevTurnPlayer = activeMatch?.current_turn_player_id;
-    activeMatch = updatedMatch;
-    refreshMatchProfileNames(updatedMatch);
-    if (
-      updatedMatch.game_state &&
-      Object.keys(updatedMatch.game_state).length > 0 &&
-      updatedMatch.current_turn_player_id !== prevTurnPlayer &&
-      updatedMatch.current_turn_player_id === currentUser?.id
-    ) {
-      window.CoasterGameBridge?.loadParkState(updatedMatch.game_state, { preserveActivePlayer: true });
-    }
-    updateMultiplayerBanner();
-    notifyGameTurnLock();
-    renderLobbyBody();
-  });
+  matchSubscription = subscribeToMatch(match.id, handleMatchUpdate);
+  matchPollTimerId = setInterval(async () => {
+    if (!activeMatch) return;
+    try {
+      const { data } = await supabase
+        .from('matches')
+        .select('*')
+        .eq('id', activeMatch.id)
+        .single();
+      if (data) handleMatchUpdate(data);
+    } catch (_) {}
+  }, 5000);
 }
 
 function leaveMatch() {
   if (matchSubscription) {
     supabase.removeChannel(matchSubscription);
     matchSubscription = null;
+  }
+  if (matchPollTimerId) {
+    clearInterval(matchPollTimerId);
+    matchPollTimerId = null;
   }
   activeMatch = null;
   try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (_) {}
@@ -222,6 +284,7 @@ async function renderLobbyBody() {
       try {
         setLobbyStatus('Logging in...');
         currentUser = await logIn(email, password);
+        await ensureUserProfile(currentUser);
         renderLobbyBody();
       } catch (err) {
         setLobbyStatus(err.message || 'Login failed', true);
@@ -235,6 +298,7 @@ async function renderLobbyBody() {
       try {
         setLobbyStatus('Creating account...');
         currentUser = await signUp(email, password, username);
+        await ensureUserProfile(currentUser, username);
         setLobbyStatus('Account created! Check email if confirmation is required.');
         if (currentUser) renderLobbyBody();
       } catch (err) {
@@ -459,6 +523,7 @@ async function initLobby() {
   try {
     currentUser = await getCurrentUser();
     if (currentUser) {
+      await ensureUserProfile(currentUser);
       const savedMatchId = localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
       if (savedMatchId) {
         const { data: match } = await supabase

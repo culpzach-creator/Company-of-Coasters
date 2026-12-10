@@ -158,6 +158,16 @@ function restoreGameSave(text, options = {}) {
   const saved = parseGameSave(text);
   const oldState = gameState;
   const oldUid = uidCounter;
+  const prevView = options.preserveView && oldState && Array.isArray(oldState.players) && oldState.players.length
+    ? {
+        inspectedPlayerIdx: oldState.inspectedPlayerIdx,
+        selectedParkId: oldState.selectedParkId,
+        selectedHexKey: oldState.selectedHexKey,
+        mapViewMode: oldState.mapViewMode,
+        camera: oldState.camera ? { ...oldState.camera } : null,
+        campusLayerParkId
+      }
+    : null;
   try {
     gameState = saved.state;
     uidCounter = saved.uidCounter;
@@ -176,14 +186,40 @@ function restoreGameSave(text, options = {}) {
     gameState.zoneEditor.active = false;
     campusLayerParkId = null;
     scenicSceneCache = null;
-    document.getElementById("mapModeIndicator").textContent = getNationalMapTitle();
-    document.getElementById("btnExitParkView").style.display = "none";
-    document.getElementById("campusViewToggle").style.display = "none";
-    document.getElementById("usMapTraitLegend").style.display = "flex";
-    document.getElementById("panelCenterWorkspace").classList.remove("campus-view-strategic", "campus-view-scenic");
+
+    if (prevView && Number.isInteger(prevView.inspectedPlayerIdx) &&
+        prevView.inspectedPlayerIdx >= 0 && prevView.inspectedPlayerIdx < gameState.players.length) {
+      const inspectedP = gameState.players[prevView.inspectedPlayerIdx];
+      const matchingPark = inspectedP.parks.find(pk => pk.id === prevView.selectedParkId);
+      gameState.inspectedPlayerIdx = prevView.inspectedPlayerIdx;
+      if (matchingPark) {
+        gameState.selectedParkId = matchingPark.id;
+        gameState.selectedHexKey = matchingPark.hexKey;
+        if (prevView.mapViewMode === "campus" || prevView.mapViewMode === "national") {
+          gameState.mapViewMode = prevView.mapViewMode;
+        }
+      }
+      if (prevView.camera) {
+        gameState.camera = { ...prevView.camera, isDragging: false };
+      }
+    }
+
+    if (gameState.mapViewMode === "campus") {
+      const activePark = gameState.players[gameState.inspectedPlayerIdx]?.parks.find(pk => pk.id === gameState.selectedParkId);
+      document.getElementById("mapModeIndicator").textContent = activePark ? `${activePark.name} — Campus` : getNationalMapTitle();
+      document.getElementById("btnExitParkView").style.display = "inline-flex";
+      document.getElementById("campusViewToggle").style.display = "inline-flex";
+      document.getElementById("usMapTraitLegend").style.display = "none";
+    } else {
+      document.getElementById("mapModeIndicator").textContent = getNationalMapTitle();
+      document.getElementById("btnExitParkView").style.display = "none";
+      document.getElementById("campusViewToggle").style.display = "none";
+      document.getElementById("usMapTraitLegend").style.display = "flex";
+      document.getElementById("panelCenterWorkspace").classList.remove("campus-view-strategic", "campus-view-scenic");
+    }
     toggleParkDrawer(false);
     closeSidebarDrawer();
-    resetMapCamera();
+    if (!prevView) resetMapCamera();
     renderAll();
   } catch (error) {
     gameState = oldState;
