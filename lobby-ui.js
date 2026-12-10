@@ -60,6 +60,9 @@ async function refreshMatchProfileNames(match) {
         if (row.id && row.username) profileNamesById[row.id] = row.username;
       }
       updateMultiplayerBanner();
+      if (document.getElementById('coasterLobbyModal')?.classList.contains('active')) {
+        renderLobbyBody();
+      }
     }
   } catch (_) {
     // Non-fatal if profiles lookup fails
@@ -258,6 +261,17 @@ async function renderLobbyBody() {
       ${activeMatch ? `
         <p style="margin:.35rem 0;">Active Match: <strong>${activeMatch.invite_code}</strong> (${activeMatch.turn_mode})</p>
         <p style="margin:.35rem 0;">Status: <strong>${getTurnPlayerLabel(activeMatch)}</strong></p>
+        <div style="margin:.45rem 0;font-size:.82rem;">
+          <strong>Players in Lobby (${(activeMatch.player_ids || []).length}):</strong>
+          <ul style="margin:.25rem 0 0 1.1rem;padding:0;">
+            ${(activeMatch.player_ids || []).map((pid, idx) => {
+              const name = profileNamesById[pid] || (pid === currentUser?.id ? (currentUser.email || 'You') : `Player ${idx + 1}`);
+              const role = pid === activeMatch.host_id ? ' (Host)' : '';
+              const turnTag = pid === activeMatch.current_turn_player_id ? ' — <em>Current Turn</em>' : '';
+              return `<li>${name}${role}${turnTag}</li>`;
+            }).join('')}
+          </ul>
+        </div>
         <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;">
           ${!hasActiveGame && !isMultiplayerTurnLocked() ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyStartSetup">Set Up &amp; Start Match</button>' : ''}
           ${activeMatch.game_state && Object.keys(activeMatch.game_state).length > 0 ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyLoadMatchState">Load Match State</button>' : ''}
