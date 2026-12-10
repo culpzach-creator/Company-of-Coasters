@@ -12,10 +12,13 @@ import {
   supabase
 } from './supabase-client.js';
 
+const ACTIVE_MATCH_STORAGE_KEY = 'coc_active_match_id';
 let currentUser = null;
 let activeMatch = null;
 let matchSubscription = null;
 let modalInjected = false;
+let profileNamesById = {};
+let bannerTimerId = null;
 
 function isMultiplayerTurnLocked() {
   if (!activeMatch || !currentUser) return false;
@@ -28,23 +31,64 @@ function notifyGameTurnLock() {
   }
 }
 
+function formatTurnCountdown(expiresAt) {
+  if (!expiresAt) return '';
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Turn expired';
+  const totalMins = Math.floor(diffMs / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hrs > 0 ? `${hrs}h ${mins}m left` : `${mins}m left`;
+}
+
+function getTurnPlayerLabel(match) {
+  if (!match) return '';
+  if (currentUser && match.current_turn_player_id === currentUser.id) return 'Your Turn!';
+  const name = profileNamesById[match.current_turn_player_id];
+  return name ? `Waiting for ${name}'s turn (Board Locked)` : 'Waiting for other player (Board Locked)';
+}
+
+async function refreshMatchProfileNames(match) {
+  if (!match || !Array.isArray(match.player_ids) || !match.player_ids.length) return;
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, username')
+      .in('id', match.player_ids);
+    if (Array.isArray(data)) {
+      for (const row of data) {
+        if (row.id && row.username) profileNamesById[row.id] = row.username;
+      }
+      updateMultiplayerBanner();
+    }
+  } catch (_) {
+    // Non-fatal if profiles lookup fails
+  }
+}
+
 function updateMultiplayerBanner() {
   const banner = document.getElementById('lobbyMatchBanner');
   if (!banner) return;
   if (!activeMatch) {
     banner.style.display = 'none';
     banner.innerHTML = '';
+    if (bannerTimerId) {
+      clearInterval(bannerTimerId);
+      bannerTimerId = null;
+    }
     return;
   }
   const locked = isMultiplayerTurnLocked();
+  const countdown = formatTurnCountdown(activeMatch.turn_expires_at);
   banner.style.display = 'flex';
   banner.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;flex-wrap:wrap;">
       <div>
         <strong>Multiplayer Match: ${activeMatch.invite_code}</strong>
         <span style="margin-left:.5rem;color:${locked ? '#f87171' : '#4ade80'};">
-          ${locked ? 'Waiting for other player (Board Locked)' : 'Your Turn!'}
+          ${getTurnPlayerLabel(activeMatch)}
         </span>
+        ${countdown ? `<span style="margin-left:.5rem;opacity:.8;font-size:.78rem;">(${countdown})</span>` : ''}
       </div>
       <div style="display:flex;gap:.4rem;">
         <button type="button" class="btn-outline btn-sm" id="btnLobbyCopyCode">Copy Code</button>
@@ -56,6 +100,9 @@ function updateMultiplayerBanner() {
     navigator.clipboard?.writeText(activeMatch.invite_code);
   });
   document.getElementById('btnLobbyLeaveMatch')?.addEventListener('click', leaveMatch);
+  if (activeMatch.turn_expires_at && !bannerTimerId) {
+    bannerTimerId = setInterval(updateMultiplayerBanner, 30000);
+  }
 }
 
 function subscribeToActiveMatch(match) {
@@ -64,6 +111,10 @@ function subscribeToActiveMatch(match) {
     matchSubscription = null;
   }
   activeMatch = match;
+  if (match?.id) {
+    try { localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, match.id); } catch (_) {}
+    refreshMatchProfileNames(match);
+  }
   updateMultiplayerBanner();
   notifyGameTurnLock();
 
@@ -71,13 +122,14 @@ function subscribeToActiveMatch(match) {
   matchSubscription = subscribeToMatch(match.id, (updatedMatch) => {
     const prevTurnPlayer = activeMatch?.current_turn_player_id;
     activeMatch = updatedMatch;
+    refreshMatchProfileNames(updatedMatch);
     if (
       updatedMatch.game_state &&
       Object.keys(updatedMatch.game_state).length > 0 &&
       updatedMatch.current_turn_player_id !== prevTurnPlayer &&
       updatedMatch.current_turn_player_id === currentUser?.id
     ) {
-      window.CoasterGameBridge?.loadParkState(updatedMatch.game_state);
+      window.CoasterGameBridge?.loadParkState(updatedMatch.game_state, { preserveActivePlayer: true });
     }
     updateMultiplayerBanner();
     notifyGameTurnLock();
@@ -91,6 +143,7 @@ function leaveMatch() {
     matchSubscription = null;
   }
   activeMatch = null;
+  try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (_) {}
   updateMultiplayerBanner();
   notifyGameTurnLock();
   renderLobbyBody();
@@ -204,7 +257,7 @@ async function renderLobbyBody() {
       <h4 style="margin-top:0;">Turn-Based Multiplayer</h4>
       ${activeMatch ? `
         <p style="margin:.35rem 0;">Active Match: <strong>${activeMatch.invite_code}</strong> (${activeMatch.turn_mode})</p>
-        <p style="margin:.35rem 0;">Status: <strong>${isMultiplayerTurnLocked() ? 'Waiting for other player' : 'Your Turn'}</strong></p>
+        <p style="margin:.35rem 0;">Status: <strong>${getTurnPlayerLabel(activeMatch)}</strong></p>
         <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;">
           ${!hasActiveGame && !isMultiplayerTurnLocked() ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyStartSetup">Set Up &amp; Start Match</button>' : ''}
           ${activeMatch.game_state && Object.keys(activeMatch.game_state).length > 0 ? '<button type="button" class="btn-gold btn-sm" id="btnLobbyLoadMatchState">Load Match State</button>' : ''}
@@ -257,7 +310,7 @@ async function renderLobbyBody() {
     });
     document.getElementById('btnLobbyLeaveInside')?.addEventListener('click', leaveMatch);
     document.getElementById('btnLobbyLoadMatchState')?.addEventListener('click', () => {
-      if (window.CoasterGameBridge?.loadParkState(activeMatch.game_state)) {
+      if (window.CoasterGameBridge?.loadParkState(activeMatch.game_state, { preserveActivePlayer: true })) {
         closeLobby();
       } else {
         setLobbyStatus('No saved board state in this match yet.', true);
@@ -286,7 +339,7 @@ async function renderLobbyBody() {
         const match = await joinMatchByCode(code);
         subscribeToActiveMatch(match);
         if (match.game_state && Object.keys(match.game_state).length > 0) {
-          window.CoasterGameBridge?.loadParkState(match.game_state);
+          window.CoasterGameBridge?.loadParkState(match.game_state, { preserveActivePlayer: true });
         }
         setLobbyStatus(`Joined match ${match.invite_code}!`);
         renderLobbyBody();
@@ -391,6 +444,24 @@ async function initLobby() {
   injectLobbyModal();
   try {
     currentUser = await getCurrentUser();
+    if (currentUser) {
+      const savedMatchId = localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
+      if (savedMatchId) {
+        const { data: match } = await supabase
+          .from('matches')
+          .select('*')
+          .eq('id', savedMatchId)
+          .single();
+        if (match && Array.isArray(match.player_ids) && match.player_ids.includes(currentUser.id)) {
+          subscribeToActiveMatch(match);
+          if (match.game_state && Object.keys(match.game_state).length > 0) {
+            window.CoasterGameBridge?.loadParkState(match.game_state, { preserveActivePlayer: true });
+          }
+        } else {
+          localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
+        }
+      }
+    }
   } catch (_) {
     currentUser = null;
   }

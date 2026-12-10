@@ -487,17 +487,37 @@ function adjustSetupStartingCash(amount) {
 }
 
 function renderSetupPlayers() {
-  document.getElementById("setupPlayerList").innerHTML = draftState.players.map((player, index) => `
+  document.getElementById("setupPlayerList").innerHTML = draftState.players.map((player, index) => {
+    const isHuman = index === 0 || !!player.isHuman;
+    const label = index === 0 ? "You (Human 1)" : (isHuman ? `Human Player ${index + 1}` : `AI Player ${index}`);
+    const toggleStyle = isHuman
+      ? "background:linear-gradient(180deg,#f6d76b,#c99425);color:#241700;border:1px solid #f6d76b;font-weight:700;min-width:74px;"
+      : "background:rgba(7,23,36,.85);color:#b7c8ce;border:1px solid #4a6572;min-width:74px;";
+    return `
     <div class="setup-player-row">
       <button type="button" class="setup-player-select" onclick="editSetupPlayer(${index})">
         ${getLegendPortraitHTML(player.legend, "legend-roster-thumb")}
-        <span><strong>${index === 0 ? "You" : `AI Player ${index}`}</strong>
+        <span><strong>${label}</strong>
         <small>${escapeHtml(player.legend.name)} · ${escapeHtml(player.legend.title)}</small></span>
       </button>
+      ${index >= 1 ? `<button type="button" class="setup-player-change" style="${toggleStyle}" onclick="toggleSetupPlayerType(${index})" title="Switch between Human and AI">${isHuman ? "Human" : "AI"}</button>` : ""}
       <button type="button" class="setup-player-change" onclick="editSetupPlayer(${index})">Choose legend →</button>
-      ${index >= 4 ? `<button type="button" class="setup-player-remove" aria-label="Remove AI Player ${index}" onclick="removeSetupAIPlayer(${index})">Remove</button>` : "" }
-    </div>`).join("");
+      ${index >= 2 && draftState.players.length > 2 ? `<button type="button" class="setup-player-remove" aria-label="Remove Player ${index}" onclick="removeSetupAIPlayer(${index})">Remove</button>` : "" }
+    </div>`;
+  }).join("");
   document.getElementById("setupAddPlayer").disabled = draftState.players.length >= 8;
+}
+
+function toggleSetupPlayerType(index) {
+  const player = draftState.players[index];
+  if (!player || index === 0) return;
+  player.isHuman = !player.isHuman;
+  if (player.isHuman) {
+    player.chainName = player.chainName || player.legend.defaultChain;
+    player.parkName = player.parkName || player.legend.defaultPark;
+    player.startingThemeId = player.startingThemeId || "classic";
+  }
+  renderSetupPlayers();
 }
 
 function addSetupAIPlayer() {
@@ -510,7 +530,7 @@ function addSetupAIPlayer() {
 }
 
 function removeSetupAIPlayer(index) {
-  if (index < 4 || index >= draftState.players.length) return;
+  if (index < 2 || draftState.players.length <= 2 || index >= draftState.players.length) return;
   draftState.players.splice(index, 1);
   renderSetupPlayers();
 }
@@ -527,8 +547,11 @@ function editSetupPlayer(index) {
   document.getElementById("setupChainName").value = player.chainName || player.legend.defaultChain || "";
   document.getElementById("setupParkName").value = player.parkName || player.legend.defaultPark || "";
   document.getElementById("setupStartingTheme").value = player.startingThemeId || "classic";
-  document.querySelector(".legend-empire-fields").style.display = index === 0 ? "" : "none";
-  document.getElementById("draftPlayerHeading").textContent = index === 0 ? "Select Your Legend" : `AI Player ${index}: Select a Legend`;
+  const isHuman = draftState.editingPlayerIndex === 0 || !!player.isHuman;
+  document.querySelector(".legend-empire-fields").style.display = isHuman ? "" : "none";
+  document.getElementById("draftPlayerHeading").textContent = draftState.editingPlayerIndex === 0
+    ? "Select Your Legend"
+    : (isHuman ? `Human Player ${draftState.editingPlayerIndex + 1}: Select a Legend` : `AI Player ${draftState.editingPlayerIndex}: Select a Legend`);
   document.getElementById("btnConfirmDraftPlayer").disabled = false;
   document.getElementById("setupStepPlayers").hidden = true;
   document.getElementById("setupStepLegend").hidden = false;
@@ -700,7 +723,7 @@ function confirmPlayerSetupStep() {
     : { ...PREMADE_LEGENDS.find(l => l.id === draftState.selectedLegendId), isCustom: false, traits: [] };
   const player = draftState.players[draftState.editingPlayerIndex];
   player.legend = legendObj;
-  if (draftState.editingPlayerIndex === 0) {
+  if (draftState.editingPlayerIndex === 0 || player.isHuman) {
     player.chainName = document.getElementById("setupChainName").value.trim() || "ThrillCorp Chain";
     player.parkName = document.getElementById("setupParkName").value.trim() || "Adventure Park";
     player.startingThemeId = document.getElementById("setupStartingTheme").value;
@@ -713,8 +736,15 @@ function startConfiguredGame({ tutorialMode = false } = {}) {
     showOptionsSetupStep();
     return;
   }
-  const human = draftState.players[0];
-  draftState.draftedPlayers = [{ ...human, ceoName: human.legend.name }];
+  draftState.draftedPlayers = draftState.players
+    .filter((player, index) => index === 0 || player.isHuman)
+    .map(human => ({
+      ...human,
+      ceoName: human.legend.name,
+      chainName: human.chainName || human.legend.defaultChain,
+      parkName: human.parkName || human.legend.defaultPark,
+      startingThemeId: human.startingThemeId || "classic"
+    }));
   finalizeSetupAndLaunchGame(tutorialMode);
 }
 
@@ -1052,7 +1082,7 @@ function finalizeSetupAndLaunchGame(tutorialMode = false) {
   });
 
   {
-    const botLegends = draftState.players.slice(1).map(player => player.legend);
+    const botLegends = draftState.players.slice(1).filter(player => !player.isHuman).map(player => player.legend);
     const botDiff = document.getElementById("setupBotDifficulty").value;
     const diffMultMap = { easy: 0.90, medium: 1.10, hard: 1.30 };
     for (let i = 0; i < botLegends.length; i++) {
@@ -9551,12 +9581,12 @@ window.CoasterGameBridge = {
     }
     return JSON.parse(createGameSave());
   },
-  loadParkState(state) {
+  loadParkState(state, options = {}) {
     if (!state || (typeof state === "object" && !state.graph)) {
       return false;
     }
     const text = typeof state === "string" ? state : JSON.stringify(state);
-    restoreGameSave(text);
+    restoreGameSave(text, options);
     return true;
   },
   refreshTurnLockUI() {

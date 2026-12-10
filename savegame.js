@@ -154,17 +154,22 @@ function parseGameSave(text) {
   return { state, uidCounter: save.uidCounter, tutorialActive: save.tutorialActive === true };
 }
 
-function restoreGameSave(text) {
+function restoreGameSave(text, options = {}) {
   const saved = parseGameSave(text);
   const oldState = gameState;
   const oldUid = uidCounter;
   try {
     gameState = saved.state;
     uidCounter = saved.uidCounter;
-    gameState.activePlayerIdx = 0;
-    gameState.inspectedPlayerIdx = 0;
-    gameState.selectedParkId = gameState.players[0].parks[0].id;
-    gameState.selectedHexKey = gameState.players[0].parks[0].hexKey;
+    const savedActiveIdx = Number.isInteger(gameState.activePlayerIdx) &&
+      gameState.activePlayerIdx >= 0 && gameState.activePlayerIdx < gameState.players.length
+      ? gameState.activePlayerIdx
+      : 0;
+    const targetIdx = options.preserveActivePlayer ? savedActiveIdx : 0;
+    gameState.activePlayerIdx = targetIdx;
+    gameState.inspectedPlayerIdx = targetIdx;
+    gameState.selectedParkId = gameState.players[targetIdx].parks[0].id;
+    gameState.selectedHexKey = gameState.players[targetIdx].parks[0].hexKey;
     gameState.mapViewMode = "national";
     gameState.hoveredHexKey = null;
     gameState.camera.isDragging = false;
